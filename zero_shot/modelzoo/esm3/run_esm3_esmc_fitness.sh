@@ -16,11 +16,15 @@ MODES=(wt masked)
 FOCUS_VALUES=(0 1)
 
 RUNNER_DIR="$REPO_ROOT/zero_shot/modelzoo/esm3"
-PY_SCRIPT="$RUNNER_DIR/compute_fitness_multi_pdb_esmc.py"
 CACHE_BASE="${CACHE_BASE:-$CACHE_ROOT/esm3}"
 RUN_GPU="$(abgym_resolve_run_gpu 1)"
 
 for model in "${MODELS[@]}"; do
+  case "$model" in
+    esm3_sm_open_v1) PY_SCRIPT="$RUNNER_DIR/compute_fitness_multi_pdb_esm3.py" ;;
+    esmc_300m|esmc_600m) PY_SCRIPT="$RUNNER_DIR/compute_fitness_multi_pdb_esmc.py" ;;
+    *) printf 'Unsupported ESM model: %s\n' "$model" >&2; exit 2 ;;
+  esac
   model_tag="$(abgym_model_tag "$model")"
   model_output_root="$OUTPUT_ROOT/$model_tag"
   model_cache_root="$CACHE_BASE/$model_tag"

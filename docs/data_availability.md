@@ -1,37 +1,29 @@
-# Data Availability and Use Boundary
+# Data availability and use
 
-This page summarizes the AbBindGym repository data boundary.
+## Public inputs
 
-## Repository contents
+The [Zenodo v1 archive](https://doi.org/10.5281/zenodo.19911284) contains
+processed benchmark inputs, 12 public split files and the public AbELA-NS
+data. Obtain raw datasets from their original sources and cite the source
+publications in accordance with their terms.
 
-This GitHub repository contains source code, synthetic examples, tests,
-public-safe aggregate result tables, and placeholder paths for external data.
+The code package includes synthetic examples.
+The companion package (`revision-data/`) provides supplementary tables,
+figure inputs and reference outputs for the
+[offline analysis](reproduction.md#offline-checks-and-figures).
 
-It does not contain raw datasets, processed benchmark tables, sequence-level
-AbELA-Q records, per-record predictions, model checkpoints, prediction caches,
-generated candidates, or other materials governed by separate data-use terms.
+## Controlled access
 
-## Public source data
+Academic researchers may contact Dong Men to request non-commercial
+access to the 222 linked AbELA-Q records under a data use agreement.
+See the manuscript's Data Availability statement for the scope of access.
+The packages exclude sequence-level AbELA-Q records, individual AbELA-Q
+predictions, prediction caches, model checkpoints and generated candidates.
 
-Raw public datasets should be downloaded from their original sources and cited
-according to the source publications and terms of use.
+## License
 
-## Processed benchmark data
-
-Processed benchmark data used for the paper are provided through the Zenodo
-archive, not through GitHub:
-
-https://doi.org/10.5281/zenodo.19911284
-
-## Controlled-access AbELA-Q
-
-Sequence-level AbELA-Q data are controlled-access materials and are excluded
-from this repository. Access terms are described in the manuscript Data
-Availability statement.
-
-## Use boundary
-
-The MIT License in `LICENSE` applies to AbBindGym source code only. It does not
-grant redistribution or reuse rights for third-party datasets, processed
-benchmark data, controlled-access AbELA-Q records, model weights, or materials
-covered by their own licences, terms of use, or data-use agreements.
+The [MIT License](../LICENSE) applies to AbBindGym source code only.
+Third-party datasets, processed benchmark data, controlled records and
+model weights remain subject to their respective licenses and data use
+agreements. The code license grants no additional rights to use or
+redistribute these materials.

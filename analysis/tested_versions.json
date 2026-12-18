@@ -1,0 +1,86 @@
+{
+  "offline_checks": {
+    "scope": "Offline CPU tests on synthetic inputs and reconstruction of figures from summary data. No benchmark retraining or prediction.",
+    "platform": "macOS arm64",
+    "environment": "Python packages from analysis/environment.yml with the local R installation listed here. The environment file specifies the reference R renderer.",
+    "main": {
+      "python": "3.12.16",
+      "numpy": "2.3.5",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.10.0",
+      "pytest": "9.2.0",
+      "scipy": "1.18.1",
+      "openpyxl": "3.1.5",
+      "matplotlib": "3.11.2",
+      "pypdf": "6.21.4",
+      "pdfplumber": "0.11.9",
+      "pdfminer.six": "20251230",
+      "reportlab": "4.4.9",
+      "pillow": "13.0.0",
+      "pypdfium2": "5.13.0",
+      "torch": "2.8.0",
+      "transformers": "4.50.3",
+      "accelerate": "1.16.0",
+      "seaborn": "0.13.2"
+    },
+    "rendering": {
+      "R": "4.2.2",
+      "ggplot2": "4.0.0",
+      "cowplot": "1.2.0",
+      "ggrepel": "0.9.4",
+      "patchwork": "1.3.2",
+      "scales": "1.4.0",
+      "systemfonts": "1.0.4",
+      "tidyverse": "2.0.0",
+      "fonts": [
+        "Arial.ttf",
+        "Arial Bold.ttf"
+      ]
+    }
+  },
+  "reference_environments": {
+    "macos": {
+      "python": "3.12.16",
+      "numpy": "2.3.5",
+      "pypdf": "6.21.4",
+      "reportlab": "4.4.9",
+      "openpyxl": "3.1.5",
+      "pypdfium2": "5.13.0",
+      "pillow": "13.0.0"
+    },
+    "linux": {
+      "python": "3.12.13",
+      "numpy": "2.4.6",
+      "pandas": "3.0.3",
+      "scipy": "1.17.1",
+      "pypdf": "6.10.2",
+      "openpyxl": "3.1.5",
+      "reportlab": "4.4.10",
+      "matplotlib": "3.10.9",
+      "pdfplumber": "0.11.9",
+      "pypdfium2": "5.7.1",
+      "Pillow": "12.2.0",
+      "R": "4.4.1",
+      "ggplot2": "4.0.1",
+      "tidyverse": "2.0.0",
+      "cowplot": "1.2.0",
+      "ggrepel": "0.9.6",
+      "scales": "1.4.0",
+      "systemfonts": "1.3.1",
+      "patchwork": "1.3.2"
+    },
+    "archived_analysis_replay": {
+      "cpu_only": true,
+      "ProtT5_and_inverse_folding_summaries": {
+        "python": "3.9",
+        "numpy": "1.26.4",
+        "scipy": "1.13.1"
+      },
+      "three_library_summary": {
+        "python": "3.9",
+        "numpy": "1.21.5"
+      },
+      "note": "Two scripts use the statistic attribute of scipy.stats.spearmanr. SciPy 1.9.1 lacks that attribute."
+    }
+  }
+}

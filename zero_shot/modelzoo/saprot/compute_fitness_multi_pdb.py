@@ -73,11 +73,7 @@ class SaProtEngine:
         self.window_weights = torch.tensor(w, device=self.device, dtype=torch.float32)
 
     def get_log_probs(self, sequence: str, mode: str) -> torch.Tensor:
-        print(
-            f"[get_log_probs] Input sequence length: {len(sequence)}, first 50 chars: {sequence[:50]}"
-        )
         seq = sanitize_sequence(sequence)
-        print(f"[get_log_probs] After sanitize: length {len(seq)}, first 50 chars: {seq[:50]}")
         seq_hash = sha256_upper(seq)
 
         cache_path = os.path.join(self.cache_dir, mode, f"{seq_hash}.pt")
@@ -112,9 +108,6 @@ class SaProtEngine:
             return torch.log_softmax(logits, dim=-1)
 
     def _compute_wt_overlapping(self, sequence: str) -> torch.Tensor:
-        print(
-            f"[_compute_wt_overlapping] Sequence length: {len(sequence)}, first 50: {sequence[:50]}"
-        )
         inputs = self.tokenizer(sequence, return_tensors="pt", add_special_tokens=True)
         input_ids = inputs["input_ids"][0].to(self.device)
         T = int(input_ids.size(0))
@@ -422,11 +415,9 @@ def main() -> None:
             focus=(args.focus == 1),
         ):
             combined = group.wt_concat
-            print(
-                f"Processing sequence of length {len(combined)}, first 50 chars: {combined[:50]}..."
-            )
+            print(f"Processing sequence of length {len(combined)}")
 
-            # Debug: check tokenization
+            # Report token counts without printing input sequence content.
             test_inputs = tokenizer(combined, return_tensors="pt", add_special_tokens=True)
             print(
                 f"Tokenized length: {test_inputs['input_ids'].shape[1]} tokens (including special tokens)"

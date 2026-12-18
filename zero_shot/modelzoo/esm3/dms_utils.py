@@ -25,6 +25,17 @@ def _sanitize_model_id(model_id: str) -> str:
     return f"{normalized}__{digest}"
 
 
+def log_run_source(model_name: str, runner_file: str, output_path: str) -> None:
+    runner_path = os.path.realpath(runner_file)
+    with open(runner_path, "rb") as source:
+        runner_sha256 = hashlib.sha256(source.read()).hexdigest()
+    print(
+        f"Model={model_name} runner={runner_path} runner_sha256={runner_sha256} "
+        f"output={output_path}",
+        flush=True,
+    )
+
+
 def build_cache_dir(
     base_cache_dir: str, model_id: str, *, fp16: bool, focus: bool
 ) -> str:

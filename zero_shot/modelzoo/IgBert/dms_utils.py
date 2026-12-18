@@ -25,10 +25,10 @@ def _sanitize_model_id(model_id: str) -> str:
     return f"{normalized}__{digest}"
 
 
-def build_cache_dir(base_cache_dir: str, model_id: str, *, fp16: bool, focus: bool) -> str:
+def build_cache_dir(base_cache_dir: str, model_id: str, *, fp16: bool, focus: bool | None) -> str:
     model_tag = _sanitize_model_id(model_id)
     fp_tag = "fp16" if fp16 else "fp32"
-    focus_tag = f"focus{int(focus)}"
+    focus_tag = "paired_hl" if focus is None else f"focus{int(focus)}"
     return os.path.join(base_cache_dir, model_tag, fp_tag, focus_tag)
 
 
@@ -39,12 +39,12 @@ def build_output_path(
     *,
     mode: str,
     fp16: bool,
-    focus: bool,
+    focus: bool | None,
 ) -> str:
     task_name = os.path.splitext(os.path.basename(input_csv))[0]
     model_tag = _sanitize_model_id(model_id)
     fp_tag = "fp16" if fp16 else "fp32"
-    focus_tag = f"focus{int(focus)}"
+    focus_tag = "paired_hl" if focus is None else f"focus{int(focus)}"
     file_name = f"{task_name}__{model_tag}__{mode}__{fp_tag}__{focus_tag}.csv"
     return os.path.join(output_dir, file_name)
 

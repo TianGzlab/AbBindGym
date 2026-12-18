@@ -122,10 +122,7 @@ class ProGen3ScorerInternal:
         return nll
 
     def score_sequences(self, sequences: List[str], batch_size: int = 8) -> List[float]:
-        """
-        对一组序列进行打分。
-        ProGen3 策略：(Forward LL + Reverse LL) / 2
-        """
+        """Average forward and reverse log likelihoods for each sequence."""
 
         scores = []
 
@@ -202,16 +199,15 @@ class ProGen3Engine:
         hit = 0
         miss = 0
 
-        # ProGen3 只需要纯序列，不需要像 ProGen2 那样加 terminals
+        # ProGen3 takes raw sequences without terminal tokens.
         sanitized = [sanitize_sequence(s) for s in seqs]
 
-        # 去重，保留映射关系
+        # Keep the mapping from unique sequences to the input order.
         uniq = list(dict.fromkeys(sanitized))
 
         out: Dict[str, float] = {}
         to_compute: List[str] = []
 
-        # 检查缓存
         for s in uniq:
             if s in self._mem_cache:
                 out[s] = float(self._mem_cache[s])
@@ -234,14 +230,12 @@ class ProGen3Engine:
                 miss += 1
 
         if to_compute:
-            # 调用 ProGen3 打分
             scores_list = self.scorer.score_sequences(to_compute, batch_size=4)
 
             for s, sc in zip(to_compute, scores_list):
                 sc_f = float(sc)
                 out[s] = sc_f
                 self._mem_cache[s] = sc_f
-                # 写入缓存
                 torch.save(torch.tensor(sc_f, dtype=torch.float32), self._cache_path(s))
 
         return out, CacheStats(hit=hit, miss=miss)
@@ -251,13 +245,10 @@ class ProGen3Engine:
         wt_seq: str,
         mutant_seqs: List[str],
     ) -> List[float]:
-        """
-        计算 delta = fitness(mut) - fitness(wt)
-        """
+        """Return mutant fitness minus the wild-type fitness."""
         wt_clean = sanitize_sequence(wt_seq)
         muts_clean = [sanitize_sequence(s) for s in mutant_seqs]
 
-        # 准备所有需要分数的序列
         all_seqs = [wt_clean]
         if self.cache_mutants:
             all_seqs.extend(muts_clean)
@@ -265,13 +256,6 @@ class ProGen3Engine:
         score_map, _stats = self.get_fitness_many(all_seqs)
 
         wt_score = float(score_map[wt_clean])
-
-        # 如果不缓存 mutants (optionally)，这里单独计算不存盘
-        # 但为了简化逻辑，建议总是走 get_fitness_many，除非显存极度受限
-        # 这里沿用 ProGen2 脚本逻辑：如果 cache_mutants 为 False，则不从 map 读取?
-        # 其实 get_fitness_many 已经处理了计算逻辑。
-        # 如果 strict 不缓存 mutant 到磁盘，可以在 get_fitness_many 内部修改，
-        # 但通常缓存是有益的。
 
         deltas = []
         for s in muts_clean:
@@ -368,7 +352,6 @@ def main() -> None:
     )
     print(f"Output file: {output_path}")
 
-    # 初始化引擎
     engine = ProGen3Engine(
         model_path=args.model_path,
         cache_dir=cache_dir,
@@ -389,9 +372,7 @@ def main() -> None:
 
     print("Starting scoring. Grouping by POI.")
 
-    # 按照 POI 分组处理
     for _poi, g in tqdm(df.groupby("POI"), desc="Scoring POI groups"):
-        # 调用 data_utils 处理数据 (保留原有逻辑)
         g2 = DMS_file_for_LLM(g, focus=focus_flag)
 
         if g2 is None or len(g2) == 0:
@@ -407,7 +388,6 @@ def main() -> None:
                 "DMS_file_for_LLM output must contain columns: wildtype_sequence, mutated_sequence"
             )
 
-        # 获取序列
         wt_seq = str(g2["wildtype_sequence"].values[0])
         if not wt_seq or str(wt_seq).strip() == "":
             for row_idx in g2.index.tolist():
@@ -416,17 +396,14 @@ def main() -> None:
 
         mut_seqs = [str(s) for s in g2["mutated_sequence"].tolist()]
 
-        # 计算 Delta
         deltas = engine.score_group_delta(
             wt_seq=wt_seq,
             mutant_seqs=mut_seqs,
         )
 
-        # 填回分数
         for row_idx, sc in zip(g2.index.tolist(), deltas):
             final_scores[row_idx] = float(sc)
 
-    # 保存结果
     col_name = f"progen3_{model_id_slug}_{str(args.reduction)}_score"
     df[col_name] = final_scores
 

@@ -29,9 +29,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
+import hashlib
 import math
 import os
+import random
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -49,6 +50,15 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 from transformers import BertModel, BertTokenizer
+
+if __package__:
+    from .ablang2_encoder import AbLang2Encoder
+    from .benchmark_inputs import (_read_pair, _dataset_fingerprint, validate_folds,
+                                  supervised_readout, kd_fold_metrics)
+else:
+    from ablang2_encoder import AbLang2Encoder
+    from benchmark_inputs import (_read_pair, _dataset_fingerprint, validate_folds,
+                                  supervised_readout, kd_fold_metrics)
 
 # --------------------------------------------------------------------------------------
 # Configuration & Global Constants
@@ -110,6 +120,8 @@ def _safe_name(name: str) -> str:
 def standardize_dataframe(
     df: pd.DataFrame,
     target_column: str,
+    split_meta=None,
+    verified_pair=None,
 ) -> Tuple[pd.DataFrame, Dict[str, object]]:
     """Rename key columns to canonical names for the trainer."""
     rename_map: Dict[str, str] = {}
@@ -168,18 +180,23 @@ def standardize_dataframe(
     if lc_col:
         rename_map[lc_col] = "LC"
 
-    # Auto-detect and convert affinity columns (similar to train_03.py)
-    # First check if KD(M) column exists
+    if target_lower == "pkd":
+        molar, kind = supervised_readout(df, split_meta, verified_pair)
+        if molar is not None:
+            df = df.copy()
+            df["KD(M)"] = molar
+            metadata["affinity_source_kind"] = kind
+
+    # Other datasets retain their existing conversion order.
     if target_lower == 'pkd' and 'KD(M)' not in df.columns:
         candidate_columns = {
-            'IC50 [ug/mL]': ('surrogate_ic50', lambda x: x * (1000 / 150000) * 1e-9),  # MW=150kDa
             'Affinity_Kd [nM]': ('molar_direct', lambda x: x * 1e-9),
             'Affinity_Kd[nM]': ('molar_direct', lambda x: x * 1e-9),
             'Affinity_Kd_nM': ('molar_direct', lambda x: x * 1e-9),  # Variant without spaces
             'Kd_nM': ('molar_direct', lambda x: x * 1e-9),
             'Kd (nM)': ('molar_direct', lambda x: x * 1e-9),
-            'affinity(μg/mL)': ('surrogate_elisa', lambda x: x * 1e-6 / 150000),  # ELISA, MW=150kDa
-            'affinity(ng/mL)': ('surrogate_elisa', lambda x: x * 1e-9 / 150000),  # ELISA, MW=150kDa
+            'affinity(μg/mL)': ('surrogate_elisa', lambda x: x * 1e-3 / 150000),  # ELISA, MW=150kDa
+            'affinity(ng/mL)': ('surrogate_elisa', lambda x: x * 1e-6 / 150000),  # ELISA, MW=150kDa
         }
 
         valid_counts = {}
@@ -264,14 +281,38 @@ def standardize_dataframe(
     return df, metadata
 
 
-def load_splits(path: str) -> List[Dict[str, List[int]]]:
-    """Load fold splits from JSON file."""
-    with open(path, "r", encoding="utf-8") as f:
-        payload = json.load(f)
-    folds = payload.get("folds")
-    if not folds:
-        raise ValueError(f"No folds found inside {path}")
-    return folds
+def load_special_inputs(data_path, splits_path, target):
+    """Training and independent evaluation must see identical rows and targets."""
+    key = target.lower()
+    raw, payload, pair = _read_pair(data_path, splits_path, "pkd" if key == "dms_score" else key)
+    if pair and (pair == "BindingGYM_random_k5_seed314.json") != (key == "dms_score"):
+        raise ValueError("Use --target-column DMS_score only for the public BindingGYM pair")
+    if not isinstance(payload, dict) or not isinstance(payload.get("meta", {}), dict):
+        raise ValueError("Expected a JSON object with fold metadata")
+    meta = payload.get("meta", {})
+    data, info = standardize_dataframe(raw, target, split_meta=meta, verified_pair=pair)
+    if not np.isfinite(data["affinity"]).all():
+        raise ValueError("Nonfinite targets in split input. Check the CSV and target column.")
+    if not pair and "size" not in meta:
+        # Custom legacy split files can have n instead of size.
+        payload = dict(payload, meta=dict(meta, size=meta.get("n", len(data))))
+    folds = validate_folds(payload, len(data), _dataset_fingerprint(data), None, archived=bool(pair))
+    info["using_dms"] = key == "dms_score"
+    return data, folds, info
+
+
+def fold_frames(dataset, fold):
+    train = fold.get("train_idx", [])
+    valid = fold.get("valid_idx", [])
+    test = fold.get("test_idx", [])
+    if not train or not valid or not test:
+        raise ValueError("Missing train/validation/test indices")
+    indices = train + valid + test
+    if any(type(i) is not int or not 0 <= i < len(dataset) for i in indices):
+        raise ValueError("Invalid split index")
+    if len(indices) != len(set(indices)):
+        raise ValueError("Repeated or overlapping split indices")
+    return tuple(dataset.iloc[idx].copy() for idx in (train, valid, test))
 
 
 # --------------------------------------------------------------------------------------
@@ -282,13 +323,13 @@ def load_splits(path: str) -> List[Dict[str, List[int]]]:
 class SequenceDataset(Dataset):
     """Dataset storing cleaned strings; encoding happens inside the model."""
 
-    def __init__(self, df: pd.DataFrame):
+    def __init__(self, df: pd.DataFrame, double_labels=False):
         self.hc = [(seq if isinstance(seq, str) else "") for seq in df["HC"].tolist()]
         self.lc = [(seq if isinstance(seq, str) else "") for seq in df["LC"].tolist()]
         self.antigen = [(seq if isinstance(seq, str) else "") for seq in df["Antigen"].tolist()]
         self.hc_present = [bool(seq) for seq in self.hc]
         self.lc_present = [bool(seq) for seq in self.lc]
-        self.labels = df["affinity"].astype(np.float32).to_numpy()
+        self.labels = df["affinity"].to_numpy(dtype=np.float64 if double_labels else np.float32)
         # Store original indices for prediction saving
         self.indices = df.index.tolist() if hasattr(df, 'index') else list(range(len(df)))
 
@@ -302,7 +343,7 @@ class SequenceDataset(Dataset):
             self.antigen[idx],
             self.hc_present[idx],
             self.lc_present[idx],
-            torch.tensor(self.labels[idx], dtype=torch.float32),
+            torch.as_tensor(self.labels[idx]),
             self.indices[idx],
         )
 
@@ -324,121 +365,6 @@ def sequence_collate(batch):
 # --------------------------------------------------------------------------------------
 # Model Encoders (AbLang2, AntiBERTy, IgBert)
 # --------------------------------------------------------------------------------------
-
-
-class SwiGLU(nn.Module):
-    """SwiGLU activation function."""
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x, gate = x.chunk(2, dim=-1)
-        return F.silu(gate) * x
-
-
-class MultiHeadAttention(nn.Module):
-    """Multi-head attention mechanism."""
-    def __init__(self, embed_dim: int, num_heads: int, dropout: float = 0.0):
-        super().__init__()
-        if embed_dim % num_heads != 0:
-            raise ValueError("embed_dim must be divisible by num_heads")
-        self.num_heads = num_heads
-        self.head_dim = embed_dim // num_heads
-        self.scale = self.head_dim ** -0.5
-        self.q_proj = nn.Linear(embed_dim, embed_dim)
-        self.k_proj = nn.Linear(embed_dim, embed_dim)
-        self.v_proj = nn.Linear(embed_dim, embed_dim)
-        self.out_proj = nn.Linear(embed_dim, embed_dim)
-        self.dropout = nn.Dropout(dropout)
-
-    def _shape(self, x: torch.Tensor) -> torch.Tensor:
-        bsz, seq_len, embed_dim = x.size()
-        x = x.reshape(bsz, seq_len, self.num_heads, self.head_dim)
-        return x.transpose(1, 2)
-
-    def forward(self, hidden_states: torch.Tensor, key_padding_mask: torch.Tensor):
-        q = self._shape(self.q_proj(hidden_states))
-        k = self._shape(self.k_proj(hidden_states))
-        v = self._shape(self.v_proj(hidden_states))
-        attn_scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale
-        if key_padding_mask is not None:
-            mask = key_padding_mask[:, None, None, :]
-            attn_scores = attn_scores.masked_fill(mask, float("-inf"))
-        attn_weights = F.softmax(attn_scores, dim=-1)
-        attn_weights = self.dropout(attn_weights)
-        attn = torch.matmul(attn_weights, v)
-        attn = attn.transpose(1, 2).contiguous()
-        new_shape = attn.size()[:-2] + (self.num_heads * self.head_dim,)
-        attn = attn.view(*new_shape)
-        return self.out_proj(attn)
-
-
-class AbLangEncoderBlock(nn.Module):
-    """Transformer encoder block for AbLang."""
-    def __init__(self, hidden_dim: int, num_heads: int, dropout: float):
-        super().__init__()
-        self.self_attn = MultiHeadAttention(hidden_dim, num_heads, dropout)
-        self.norm1 = nn.LayerNorm(hidden_dim)
-        self.norm2 = nn.LayerNorm(hidden_dim)
-        self.ff = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim * 2),
-            SwiGLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-        )
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(self, x: torch.Tensor, padding_mask: torch.Tensor):
-        attn = self.self_attn(x, padding_mask)
-        x = x + self.dropout(attn)
-        x = self.norm1(x)
-        ff = self.ff(x)
-        x = x + self.dropout(ff)
-        x = self.norm2(x)
-        return x
-
-
-class AbLang2Encoder(nn.Module):
-    """Light-weight AbLang2 encoder."""
-
-    vocab = ["<pad>", "<unk>"] + list("LAGVSE R TIDPKQNFYMHWCX".replace(" ", ""))
-    token_to_id = {tok: idx for idx, tok in enumerate(vocab)}
-
-    def __init__(self, max_length: int = 512, hidden_dim: int = 768, num_layers: int = 8, num_heads: int = 12):
-        super().__init__()
-        self.max_length = max_length
-        self.embedding = nn.Embedding(len(self.vocab), hidden_dim, padding_idx=0)
-        self.layers = nn.ModuleList(
-            [AbLangEncoderBlock(hidden_dim, num_heads, dropout=0.1) for _ in range(num_layers)]
-        )
-        self.norm = nn.LayerNorm(hidden_dim)
-        self.hidden_size = hidden_dim
-        self.to(DEVICE)
-        for param in self.parameters():
-            param.requires_grad = False
-
-    @classmethod
-    def tokenize(cls, seq: str, max_length: int) -> torch.Tensor:
-        seq = _clean_sequence(seq)
-        token_ids = [cls.token_to_id.get(ch, 1) for ch in seq][:max_length]
-        if len(token_ids) < max_length:
-            token_ids += [0] * (max_length - len(token_ids))
-        return torch.tensor(token_ids, dtype=torch.long)
-
-    def forward(self, sequences: Sequence[str], max_length: Optional[int] = None) -> torch.Tensor:
-        limit = max_length or self.max_length
-        tokens = torch.stack([self.tokenize(seq, limit) for seq in sequences]).to(DEVICE)
-        padding_mask = tokens.eq(0)
-        hidden = self.embedding(tokens)
-        for layer in self.layers:
-            hidden = layer(hidden, padding_mask)
-        hidden = self.norm(hidden)
-        valid_mask = (~padding_mask).to(hidden.dtype).unsqueeze(-1)
-        return (hidden * valid_mask).sum(dim=1) / valid_mask.sum(dim=1).clamp_min(1.0)
-
-    def encode(self, sequences: Sequence[str]) -> torch.Tensor:
-        with torch.no_grad():
-            return self.forward(sequences)
-
-    def encode_branch(self, sequences: Sequence[str], max_length: Optional[int] = None) -> torch.Tensor:
-        with torch.no_grad():
-            return self.forward(sequences, max_length=max_length)
 
 
 class AntiBERTyEncoder(nn.Module):
@@ -465,10 +391,9 @@ class AntiBERTyEncoder(nn.Module):
             embeds = self.runner.embed(trunc)
         pooled = []
         for emb in embeds:
-            if isinstance(emb, torch.Tensor):
-                pooled.append(emb.mean(dim=0))
-            else:
-                pooled.append(torch.zeros(self.hidden_size))
+            if not isinstance(emb, torch.Tensor) or emb.ndim != 2 or emb.shape[-1] != self.hidden_size:
+                raise ValueError("Invalid AntiBERTy residue representations")
+            pooled.append(emb.mean(dim=0))
         return torch.stack(pooled).to(DEVICE)
 
     def encode_branch(self, sequences: Sequence[str], max_length: Optional[int] = None) -> torch.Tensor:
@@ -477,10 +402,9 @@ class AntiBERTyEncoder(nn.Module):
             embeds = self.runner.embed(trunc)
         pooled = []
         for emb in embeds:
-            if isinstance(emb, torch.Tensor):
-                pooled.append(emb.mean(dim=0))
-            else:
-                pooled.append(torch.zeros(self.hidden_size))
+            if not isinstance(emb, torch.Tensor) or emb.ndim != 2 or emb.shape[-1] != self.hidden_size:
+                raise ValueError("Invalid AntiBERTy residue representations")
+            pooled.append(emb.mean(dim=0))
         return torch.stack(pooled).to(DEVICE)
 
 
@@ -642,7 +566,7 @@ def build_encoder(model_key: str, max_length: int) -> nn.Module:
     """Build encoder based on model key."""
     key = model_key.lower()
     if key in {"ablang2", "ablang"}:
-        return AbLang2Encoder(max_length=max_length)
+        return AbLang2Encoder(max_length=max_length).to(DEVICE)
     if key in {"antiberty", "antiberty_runner"}:
         return AntiBERTyEncoder(max_length=max_length)
     if key in {"igbert"}:
@@ -685,7 +609,15 @@ class AffinityRegressor(nn.Module):
             nn.Linear(128, 1),
         )
 
-    def encode_branch(self, sequences: Sequence[str], max_length: int) -> torch.Tensor:
+    def train(self, mode=True):
+        super().train(mode)
+        if not any(p.requires_grad for p in self.encoder.parameters()):
+            self.encoder.eval()
+        return self
+
+    def encode_branch(self, sequences: Sequence[str], max_length: int, branch: str) -> torch.Tensor:
+        if isinstance(self.encoder, AbLang2Encoder):
+            return self.encoder.encode_branch(sequences, max_length, branch=branch)
         if hasattr(self.encoder, "encode_branch"):
             return self.encoder.encode_branch(sequences, max_length=max_length)
         if hasattr(self.encoder, "encode"):
@@ -716,9 +648,9 @@ class AffinityRegressor(nn.Module):
     ) -> torch.Tensor:
         hc_input = self._materialize_missing_sequences(hc_sequences, hc_present)
         lc_input = self._materialize_missing_sequences(lc_sequences, lc_present)
-        hc_feat = self.encode_branch(hc_input, max_length=self.max_length_hc_lc)
-        lc_feat = self.encode_branch(lc_input, max_length=self.max_length_hc_lc)
-        ag_feat = self.encode_branch(antigens, max_length=self.max_length_ag)
+        hc_feat = self.encode_branch(hc_input, max_length=self.max_length_hc_lc, branch="hc")
+        lc_feat = self.encode_branch(lc_input, max_length=self.max_length_hc_lc, branch="lc")
+        ag_feat = self.encode_branch(antigens, max_length=self.max_length_ag, branch="ag")
         hc_feat = self._apply_missing_chain_embedding(hc_feat, hc_present, self.missing_hc_embedding)
         lc_feat = self._apply_missing_chain_embedding(lc_feat, lc_present, self.missing_lc_embedding)
         feats = torch.cat([hc_feat, lc_feat, ag_feat], dim=1)
@@ -794,11 +726,6 @@ def evaluate_with_predictions(
     with torch.no_grad():
         for hc, lc, antigens, hc_present, lc_present, labels, batch_indices in loader:
             out = model(hc, lc, antigens, hc_present, lc_present)
-            # Check for NaN in model output
-            if torch.isnan(out).any():
-                print(f"[WARN] Model output contains NaN values ({torch.isnan(out).sum().item()} / {out.numel()})")
-                # Replace NaN with 0 to avoid breaking the evaluation
-                out = torch.nan_to_num(out, nan=0.0)
             preds.append(out.cpu())
             trues.append(labels.cpu())
             indices.extend(batch_indices)
@@ -824,20 +751,12 @@ def evaluate_with_predictions(
     pred = torch.cat(preds).numpy()
     true = torch.cat(trues).numpy()
 
-    # Check for NaN values in predictions or targets
-    if np.isnan(pred).any():
-        print(f"[WARN] Predictions contain {np.isnan(pred).sum()} NaN values, replacing with 0")
-        pred = np.nan_to_num(pred, nan=0.0)
-    if np.isnan(true).any():
-        print(f"[WARN] True values contain {np.isnan(true).sum()} NaN values, replacing with 0")
-        true = np.nan_to_num(true, nan=0.0)
+    if not (np.isfinite(pred).all() and np.isfinite(true).all()):
+        raise FloatingPointError("Nonfinite predictions or labels. No values were imputed.")
 
     if scaler is not None:
-        try:
-            true = scaler.inverse_transform(true.reshape(-1, 1)).ravel()
-            pred = scaler.inverse_transform(pred.reshape(-1, 1)).ravel()
-        except Exception as exc:
-            print(f"[WARN] Failed to inverse-transform predictions: {exc}")
+        true = scaler.inverse_transform(true.astype(float).reshape(-1, 1)).ravel()
+        pred = scaler.inverse_transform(pred.astype(float).reshape(-1, 1)).ravel()
 
     # Calculate all metrics (matching train.py)
     mse = float(mean_squared_error(true, pred))
@@ -896,21 +815,8 @@ def evaluate_with_predictions(
         "P3_within": math.nan,
     }
 
-    # Calculate GMFE, P2_within, P3_within only for directly measured KD-like targets.
-    if kd_metrics_enabled and not using_dms:
-        try:
-            kd_true = label_to_kd(np.asarray(true), target)
-            kd_pred = label_to_kd(np.asarray(pred), target)
-            eps = 1e-12
-            ratio = np.maximum(kd_true, kd_pred) / np.maximum(np.minimum(kd_true, kd_pred), eps)
-            gmfe = float(np.exp(np.mean(np.abs(np.log(np.maximum(kd_pred, eps) / np.maximum(kd_true, eps))))))
-            p2 = float(np.mean(ratio <= 2.0))
-            p3 = float(np.mean(ratio <= 3.0))
-            metrics['GMFE'] = gmfe
-            metrics['P2_within'] = p2
-            metrics['P3_within'] = p3
-        except Exception as e:
-            print(f"[WARN] Failed to calculate GMFE/P2/P3: {e}")
+    if kd_metrics_enabled and not using_dms and target.lower() == "pkd" and scaler is not None:
+        metrics.update(kd_fold_metrics(true, pred))
 
     # Create predictions DataFrame
     pred_df = pd.DataFrame({
@@ -922,38 +828,78 @@ def evaluate_with_predictions(
     return metrics, pred_df
 
 
-def save_checkpoint(
-    model: AffinityRegressor,
-    optimizer: torch.optim.Optimizer,
-    epoch: int,
-    best_val: float,
-    path: Path,
-) -> None:
-    """Save checkpoint (matching train_03.py format)."""
-    checkpoint = {
-        'state_dict': model.state_dict(),
-        'optimizer': optimizer.state_dict(),
-        'epoch': epoch,
-        'best_test_loss': best_val,
+def fold_context(model, fold_idx, target, scaler, train_df, valid_df, test_df,
+                 using_dms, kd_metrics_enabled):
+    """Bind the chosen state to the model, row order, target and training scale."""
+    def fingerprint(frame):
+        raw = frame[["HC", "LC", "Antigen", "affinity"]].to_csv(index=True, lineterminator="\n")
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    encoder = model.encoder
+    return {
+        "encoder": getattr(encoder, "feature_spec", type(encoder).__name__),
+        "max_length": model.max_length_ag,
+        "fold": fold_idx,
+        "target": target.lower(),
+        "using_dms": bool(using_dms),
+        "kd_metrics": bool(kd_metrics_enabled),
+        "mean": float(scaler.mean_[0]),
+        "scale": float(scaler.scale_[0]),
+        "rows": [fingerprint(frame) for frame in (train_df, valid_df, test_df)],
     }
-    torch.save(checkpoint, path)
 
 
-def load_checkpoint(
-    model: AffinityRegressor,
-    optimizer: torch.optim.Optimizer,
-    path: Path,
-) -> Tuple[int, float]:
-    """Load checkpoint and return (epoch, best_val)."""
-    if not path.exists():
-        return 0, math.inf
+def restore_model(model, checkpoint, context):
+    """Check compatibility before loading even shape-compatible tensors."""
+    if checkpoint.get("context") != context:
+        raise ValueError("Missing or mismatched checkpoint context (encoder, length, fold, data or scale). "
+                         "Use a matching checkpoint or a clean results directory.")
+    state = checkpoint["state_dict"]
+    if isinstance(model.encoder, AbLang2Encoder):
+        for name, value in model.encoder.state_dict().items():
+            saved = state.get("encoder." + name)
+            if not torch.is_tensor(saved) or saved.dtype != value.dtype or not torch.equal(saved, value):
+                raise ValueError(f"AbLang2 checkpoint backbone mismatch: {name}")
+    for key, value in model.state_dict().items():
+        if isinstance(model.encoder, AbLang2Encoder) and key.startswith("encoder."):
+            continue
+        saved = state.get(key)
+        if (not torch.is_tensor(saved) or saved.dtype != value.dtype or saved.shape != value.shape
+                or (saved.is_floating_point() and not torch.isfinite(saved).all())):
+            raise ValueError(f"Invalid checkpoint tensor: {key}")
+    model.load_state_dict(state, strict=True)
 
-    checkpoint = torch.load(path, map_location=DEVICE)
-    model.load_state_dict(checkpoint['state_dict'])
-    optimizer.load_state_dict(checkpoint['optimizer'])
-    epoch = checkpoint.get('epoch', 0)
-    best_val = checkpoint.get('best_test_loss', math.inf)
-    return epoch, best_val
+
+def save_checkpoint(model, optimizer, epoch, best_val, path, context):
+    torch.save({
+        "state_dict": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "epoch": epoch,
+        "best_test_loss": best_val,
+        "context": context,
+    }, path)
+
+
+def load_checkpoint(model, path, context, optimizer=None):
+    checkpoint = torch.load(path, map_location=DEVICE, weights_only=True)
+    restore_model(model, checkpoint, context)
+    if optimizer is not None:
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        for param, state in optimizer.state.items():
+            for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
+                if key in state and (state[key].shape != param.shape or not torch.isfinite(state[key]).all()):
+                    raise ValueError(f"Invalid Adam state {key} in {path}")
+    epoch = checkpoint["epoch"]
+    best = float(checkpoint["best_test_loss"])
+    if type(epoch) is not int or epoch < 0 or not math.isfinite(best):
+        raise ValueError(f"Invalid best epoch or loss in {path}")
+    return epoch, best
+
+
+def scaled_frame(df, scaler):
+    scaled = df.copy()
+    scaled["affinity"] = scaler.transform(df[["affinity"]]).ravel()
+    return scaled
 
 
 def train_fold(
@@ -971,18 +917,15 @@ def train_fold(
 
     fold_scaler = StandardScaler().fit(train_df[["affinity"]])
 
-    def _scale_df(df: pd.DataFrame) -> pd.DataFrame:
-        scaled = df.copy()
-        scaled["affinity"] = fold_scaler.transform(scaled[["affinity"]])
-        return scaled
-
-    train_scaled = _scale_df(train_df)
-    valid_scaled = _scale_df(valid_df)
-    test_scaled = _scale_df(test_df)
+    train_scaled = scaled_frame(train_df, fold_scaler)
+    valid_scaled = scaled_frame(valid_df, fold_scaler)
+    test_scaled = scaled_frame(test_df, fold_scaler)
 
     encoder = build_encoder(cfg.model_key, cfg.max_length)
     model = AffinityRegressor(encoder=encoder, max_length=cfg.max_length).to(DEVICE)
 
+    context = fold_context(model, fold_idx, target, fold_scaler, train_df, valid_df, test_df,
+                           using_dms, kd_metrics_enabled)
     train_loader = DataLoader(
         SequenceDataset(train_scaled),
         batch_size=cfg.batch_size,
@@ -998,7 +941,7 @@ def train_fold(
         collate_fn=sequence_collate,
     )
     test_loader = DataLoader(
-        SequenceDataset(test_scaled),
+        SequenceDataset(test_scaled, double_labels=True),
         batch_size=cfg.batch_size,
         shuffle=False,
         num_workers=0,
@@ -1009,24 +952,21 @@ def train_fold(
     optimizer = torch.optim.Adam(trainable_params, lr=cfg.lr)
     best_val = math.inf
     best_state = None
-    best_epoch = 0
+    best_epoch = -1
     epochs_without_improve = 0
 
     # Setup checkpoint path
     checkpoint_dir = cfg.results_root / 'checkpoints' / _safe_name(cfg.model_key) / f'fold_{fold_idx}'
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    if cfg.save_checkpoints:
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_path = checkpoint_dir / 'best.pt'
 
-    # Try to resume from checkpoint
+    # Epochs are zero-based. An incompatible state must never start a fresh run.
     start_epoch = 0
     if cfg.save_checkpoints and checkpoint_path.exists():
-        try:
-            start_epoch, best_val = load_checkpoint(model, optimizer, checkpoint_path)
-            print(f"  Resumed from epoch {start_epoch} (best_val={best_val:.4f})")
-        except Exception as e:
-            print(f"  [WARN] Failed to load checkpoint: {e}")
-            start_epoch = 0
-            best_val = math.inf
+        best_epoch, best_val = load_checkpoint(model, checkpoint_path, context, optimizer)
+        start_epoch = best_epoch + 1
+        print(f"  Restored epoch {best_epoch + 1} (best_val={best_val:.4f})")
 
     for epoch in range(start_epoch, cfg.epochs):
         model.train()
@@ -1036,18 +976,9 @@ def train_fold(
             optimizer.zero_grad()
             preds = model(hc, lc, antigens, hc_present, lc_present)
 
-            # Check for NaN in predictions during training
-            if torch.isnan(preds).any():
-                print(f"[WARN] Epoch {epoch}: Training predictions contain NaN, skipping batch")
-                continue
-
             loss = F.mse_loss(preds, labels.to(DEVICE))
-
-            # Check for NaN loss
-            if torch.isnan(loss):
-                print(f"[WARN] Epoch {epoch}: Loss is NaN, skipping batch")
-                continue
-
+            if not torch.isfinite(loss):
+                raise FloatingPointError(f"Nonfinite training loss at epoch {epoch + 1}")
             loss.backward()
 
             # Gradient clipping (matching train_03.py)
@@ -1068,13 +999,15 @@ def train_fold(
         )
         if val_metrics["MSE"] < best_val:
             best_val = val_metrics["MSE"]
-            best_state = model.state_dict()
             best_epoch = epoch
             epochs_without_improve = 0
 
             # Save checkpoint when improvement occurs
             if cfg.save_checkpoints:
-                save_checkpoint(model, optimizer, epoch, best_val, checkpoint_path)
+                save_checkpoint(model, optimizer, epoch, best_val, checkpoint_path, context)
+            else:
+                # state_dict() alone shares storage with parameters and buffers.
+                best_state = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
         else:
             epochs_without_improve += 1
 
@@ -1082,9 +1015,14 @@ def train_fold(
             print(f"  Early stopping at epoch {epoch+1} (best epoch: {best_epoch+1})")
             break
 
-    # Load best model
-    if best_state is not None:
-        model.load_state_dict(best_state)
+    if best_epoch < 0:
+        raise RuntimeError("No best validation state available for testing")
+    if cfg.save_checkpoints:
+        restored = load_checkpoint(model, checkpoint_path, context)
+        if restored != (best_epoch, best_val):
+            raise RuntimeError("Selected checkpoint changed during the run")
+    else:
+        model.load_state_dict(best_state, strict=True)
 
     # Evaluate on test set
     test_metrics, test_preds = evaluate_with_predictions(
@@ -1213,6 +1151,7 @@ def save_scatter_plot(
     cfg: TrainerConfig,
     fold_idx: int,
     predictions: pd.DataFrame,
+    surrogate: bool = False,
 ) -> None:
     """Save scatter plot (train_03.py compatible format)."""
     if predictions.empty:
@@ -1246,7 +1185,7 @@ def save_scatter_plot(
         'ddg': 'ddG (kcal/mol)',
         'dms_score': 'DMS score',
     }
-    axis_label = unit_map.get(str(cfg.target_column).lower(), 'Affinity')
+    axis_label = 'Transformed assay readout' if surrogate else unit_map.get(str(cfg.target_column).lower(), 'Affinity')
     ax.set_xlabel(f'True {axis_label}', fontsize=12)
     ax.set_ylabel(f'Predicted {axis_label}', fontsize=12)
     ax.set_title(f'{cfg.model_key} - Fold {fold_idx}', fontsize=14)
@@ -1337,67 +1276,14 @@ def run_training(cfg: TrainerConfig):
     print(f"Device: {DEVICE}")
     print(f"{'='*80}\n")
 
-    # Load data
-    df_raw = pd.read_csv(cfg.data_path)
-    dataset, prep_meta = standardize_dataframe(df_raw, target_column=cfg.target_column)
-
-    # Load splits with meta sanity checks (avoid silent index/order mismatches)
-    with open(cfg.splits_path, "r", encoding="utf-8") as f:
-        payload = json.load(f)
-    splits = payload.get("folds") or []
-    meta = payload.get("meta") or {}
-    meta_size = meta.get("size") or meta.get("n")
-    if meta_size is not None:
-        try:
-            meta_size_int = int(meta_size)
-        except Exception:
-            meta_size_int = None
-        if meta_size_int is not None and meta_size_int != len(dataset):
-            raise ValueError(
-                f"splits meta.size={meta_size_int} but loaded dataset has {len(dataset)} rows. "
-                f"Use the exact same CSV (and row order) that was used to generate {cfg.splits_path}."
-            )
-    if not splits:
-        raise ValueError(f"No folds found inside {cfg.splits_path}")
-
+    random.seed(314)
+    np.random.seed(314)
+    torch.manual_seed(314)
+    dataset, splits, info = load_special_inputs(cfg.data_path, cfg.splits_path, cfg.target_column)
     print(f"Loaded {len(dataset)} samples, {len(splits)} folds\n")
-
-    # Detect if using DMS affinity (for BindingGYM)
-    using_dms = False
-    if 'DMS_score' in df_raw.columns:
-        _dms_numeric = pd.to_numeric(df_raw['DMS_score'], errors='coerce')
-        _has_valid_dms = _dms_numeric.notna().sum() > 0
-        _path_hint = "bindinggym" in str(cfg.data_path).lower()
-        using_dms = bool(_has_valid_dms and _path_hint)
-        if using_dms:
-            print("[INFO] Detected BindingGYM / DMS_score dataset; GMFE/P2/P3 will be set to NaN\n")
-    kd_metrics_enabled = bool(prep_meta.get("kd_metrics_enabled", False))
-    if str(cfg.target_column).lower() == "ddg":
-        print("[INFO] Using native ddG labels; KD-based metrics will be set to NaN\n")
-
     fold_results: List[Dict[str, float]] = []
-
     for fold_idx, fold in enumerate(splits):
-        train_idx = fold.get("train_idx", [])
-        valid_idx = fold.get("valid_idx", [])
-        test_idx = fold.get("test_idx", [])
-
-        if not train_idx or not test_idx:
-            raise ValueError(f"Fold {fold_idx} missing train/test indices.")
-        max_idx = max(train_idx + valid_idx + test_idx) if (train_idx or valid_idx or test_idx) else -1
-        if max_idx >= len(dataset):
-            raise ValueError(
-                f"Fold {fold_idx} has index {max_idx} but dataset length is {len(dataset)}. "
-                "This usually means your splits JSON and data CSV do not match."
-            )
-
-        train_df = dataset.iloc[train_idx].reset_index(drop=True)
-        valid_df = (
-            dataset.iloc[valid_idx].reset_index(drop=True)
-            if valid_idx
-            else dataset.iloc[train_idx].sample(frac=0.1, random_state=314).reset_index(drop=True)
-        )
-        test_df = dataset.iloc[test_idx].reset_index(drop=True)
+        train_df, valid_df, test_df = fold_frames(dataset, fold)
 
         # Train fold
         metrics, predictions = train_fold(
@@ -1407,8 +1293,8 @@ def run_training(cfg: TrainerConfig):
             valid_df,
             test_df,
             target=cfg.target_column,
-            using_dms=using_dms,
-            kd_metrics_enabled=kd_metrics_enabled,
+            using_dms=info["using_dms"],
+            kd_metrics_enabled=info["kd_metrics_enabled"],
         )
         fold_results.append(metrics)
 
@@ -1418,7 +1304,8 @@ def run_training(cfg: TrainerConfig):
 
         # Save plots
         if cfg.save_plots:
-            save_scatter_plot(cfg, fold_idx, predictions)
+            save_scatter_plot(cfg, fold_idx, predictions,
+                              surrogate=cfg.target_column.lower() == "pkd" and not info["kd_metrics_enabled"])
 
     # Save summary CSV and aligned aggregate artifacts
     df_all, dataset_name = save_summary_csv(cfg, fold_results)
@@ -1427,7 +1314,8 @@ def run_training(cfg: TrainerConfig):
         save_metrics_plot(cfg, df_all)
 
     # Print final results
-    mean_spear = mean([m["Spearman"] for m in fold_results if not math.isnan(m["Spearman"])])
+    ranks = [m["Spearman"] for m in fold_results if math.isfinite(m["Spearman"])]
+    mean_spear = mean(ranks) if ranks else math.nan
     mean_mse = mean([m["MSE"] for m in fold_results if not math.isnan(m["MSE"])])
     gmfe_vals = [m["GMFE"] for m in fold_results if not math.isnan(m.get("GMFE", math.nan))]
     p2_vals = [m["P2_within"] for m in fold_results if not math.isnan(m.get("P2_within", math.nan))]

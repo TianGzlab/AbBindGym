@@ -15,6 +15,7 @@ from dms_utils import (
     build_output_path,
     compute_overlap_weights,
     iter_mutations,
+    log_run_source,
     preprocess_dataframe,
     sanitize_sequence,
     sha256_upper,
@@ -199,7 +200,6 @@ class ESM3Engine:
             B = int(tok.numel())
 
             if T <= W:
-                # 确保不会因为batch_size过大导致索引越界
                 if b0 + batch_size > L:
                     B = L - b0
                     tok = token_idx_all[b0 : b0 + B]
@@ -361,9 +361,12 @@ def main() -> None:
     )
     parser.set_defaults(strict_wt_check=True)
     args = parser.parse_args()
+    if args.model_name in ("esmc_300m", "esmc_600m"):
+        parser.error("Use compute_fitness_multi_pdb_esmc.py for this ESMC model.")
 
+    # Earlier launchers could write ESMC outputs under an ESM3 model name.
     cache_dir = build_cache_dir(
-        args.cache_dir,
+        os.path.join(args.cache_dir, "backend-esm3"),
         args.model_name,
         fp16=args.fp16_infer,
         focus=(args.focus == 1),
@@ -380,6 +383,7 @@ def main() -> None:
     )
     os.makedirs(args.output_dir, exist_ok=True)
     print(f"Output file: {output_path}")
+    log_run_source(args.model_name, __file__, output_path)
 
     engine = ESM3Engine(
         args.model_name,

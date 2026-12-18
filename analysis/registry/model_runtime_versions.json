@@ -1,0 +1,1424 @@
+{
+  "scope": "Table S3 covers 61 models. For 45 models, supervised identifiers use one representative setting per model and zero-shot identifiers come from archived filenames and commands. File counts refer to score artifacts. A release label or run selector does not establish the exact commit or weight digest.",
+  "entries": [
+    {
+      "model_key": "aaindex",
+      "display_name": "AAindex",
+      "table_s3_source_as_listed": "N/A",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "no_pretrained_checkpoint",
+      "source_references": []
+    },
+    {
+      "model_key": "ablang2",
+      "display_name": "AbLang2",
+      "table_s3_source_as_listed": "AbLang2",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "0.2.1"
+      ]
+    },
+    {
+      "model_key": "aido_protein_16b",
+      "display_name": "AIDO Protein 16B",
+      "table_s3_source_as_listed": "genbio-ai/AIDO.Protein-16B",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "genbio-ai/AIDO.Protein-16B",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "AIDO.Protein-16B",
+        "command_selector": "genbio-ai/AIDO.Protein-16B",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/AIDO/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "8e0ab724e7492d0edd2152f9ac9b8cd21bc95db161fb8426d7ba5378b55b4664",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh3_large",
+      "display_name": "Ankh3 Large",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh3-large",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "ankh3-large",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "ankh3-large",
+        "command_selector": "ElnaggarLab/ankh3-large",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh3_xl",
+      "display_name": "Ankh3 XL",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh3-xl",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "ankh3-xl",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "ankh3-xl",
+        "command_selector": "ElnaggarLab/ankh3-xl",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh_base",
+      "display_name": "Ankh Base",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh-base",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "ankh-base",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "ankh-base",
+        "command_selector": "ElnaggarLab/ankh-base",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 212,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh_large",
+      "display_name": "Ankh Large",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh-large",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "ankh-large",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "ankh-large",
+        "command_selector": "ElnaggarLab/ankh-large",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "antiberty",
+      "display_name": "AntiBERTy",
+      "table_s3_source_as_listed": "AntiBERTy",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "antiberty (AntiBERTyRunner in retained implementation)",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "base_runner_01.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "antiberty",
+        "command_selector": "ZYMScott/antiberty",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 424,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/antiberty/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "40c482acb0de374f89b72b58286e45f26f9bf0d25ecad94cea7d6f23c4822bc1",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esm1v_t33_650m_ur90s_1",
+      "display_name": "ESM1v 650M",
+      "table_s3_source_as_listed": "facebook/esm1v_t33_650M_UR90S_1",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "facebook/esm1v_t33_650M_UR90S_1",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esm2_t30_150m",
+      "display_name": "ESM2-150M",
+      "table_s3_source_as_listed": "facebook/esm2_t30_150M_UR50D",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "facebook/esm2_t30_150M_UR50D",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esm2_t33_650m",
+      "display_name": "ESM2-650M",
+      "table_s3_source_as_listed": "facebook/esm2_t33_650M_UR50D",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": []
+    },
+    {
+      "model_key": "esm2_t36_3b",
+      "display_name": "ESM2-3B",
+      "table_s3_source_as_listed": "facebook/esm2_t36_3B_UR50D",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "facebook/esm2_t36_3B_UR50D",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "esm2_t36_3B_UR50D",
+        "command_selector": "facebook/esm2_t36_3B_UR50D",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 435,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/esm/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "e70a959b75be4506b2347adeeb6ac12d77b650bfcfaf51b21e742faead792bd2",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esm3_sm_open_v1",
+      "display_name": "ESM3-sm",
+      "table_s3_source_as_listed": "EvolutionaryScale/esm3-sm-open-v1",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {
+        "supervised": "esm3-sm-open-v1",
+        "zero_shot": "esm3_sm_open_v1"
+      },
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "EvolutionaryScale/esm3-sm-open-v1",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "esm3_sm_open_v1",
+        "command_selector": "esm3_sm_open_v1",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 436,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/esm3/compute_fitness_multi_pdb_esm3.py",
+        "archive_engine_sha256": "b689700ad3449f23006e042b4c152c74d1369ef4d5daf0cacb5dd111f680c730",
+        "implementation_evidence": "The historical code archive contains an ESM3-specific implementation and a shared launcher that selects ESMC. The recorded names and score columns identify the archived outputs. The producing Python entry point is unconfirmed.",
+        "historical_entrypoint_status": "original_entrypoint_unconfirmed",
+        "historical_entrypoint": null,
+        "archived_files_by_score_column": {
+          "esm3_masked_score": 218,
+          "esm3_wt_score": 218
+        }
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esmc_300m",
+      "display_name": "ESMC 300M",
+      "table_s3_source_as_listed": "EvolutionaryScale/esmc-300m-2024-12",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {
+        "supervised": "esmc-300m-2024-12"
+      },
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "EvolutionaryScale/esmc-300m-2024-12",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "esmc_300m",
+        "command_selector": "esmc_300m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 440,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/esm3/compute_fitness_multi_pdb_esmc.py",
+        "archive_engine_sha256": "5ba143f3ec37bdc97346be4916aa34950bdff1220055758e554f4c5fe64ae848",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esmc_600m",
+      "display_name": "ESMC 600M",
+      "table_s3_source_as_listed": "EvolutionaryScale/esmc-600m-2024-12",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {
+        "supervised": "esmc-600m-2024-12"
+      },
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "EvolutionaryScale/esmc-600m-2024-12",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "esmc_600m",
+        "command_selector": "esmc_600m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 436,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/esm3/compute_fitness_multi_pdb_esmc.py",
+        "archive_engine_sha256": "5ba143f3ec37bdc97346be4916aa34950bdff1220055758e554f4c5fe64ae848",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "igbert",
+      "display_name": "IgBERT",
+      "table_s3_source_as_listed": "Exscientia/IgBert",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "igbert (Exscientia/IgBert in retained implementation)",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "base_runner_01.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "IgBert",
+        "command_selector": "Exscientia/IgBert",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 364,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/IgBert/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "706d44fd9177b3ae02e7d5e14c790079e98644fb57b9967eb328f0c3331b79a9",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "mage_progen2_epoch4",
+      "display_name": "MAGE",
+      "table_s3_source_as_listed": "perrywasdin/MAGE_V1",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {
+        "supervised": "model_epoch4 (AbDesign antigen split)",
+        "zero_shot": "MAGE_V1 / model_epoch4"
+      },
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "MAGE (Lab2025 run selector); model_epoch4 (AbDesign antigen-split run)",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "MAGE_V1",
+        "command_selector": "perrywasdin/MAGE_V1",
+        "identity_evidence": "directory + epoch in filename + archived command model/subfolder",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/MAGE/compute_fitness_engine.py",
+        "archive_engine_sha256": "6e33619f677527502a7ba936f24e52f159604d6f6feb961738be48fdef0585c6",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "onehot",
+      "display_name": "One-hot",
+      "table_s3_source_as_listed": "N/A",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "no_pretrained_checkpoint",
+      "source_references": []
+    },
+    {
+      "model_key": "progen2_base",
+      "display_name": "ProGen2 Base",
+      "table_s3_source_as_listed": "hugohrban/progen2-base",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-base",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "progen2-base",
+        "command_selector": "hugohrban/progen2-base",
+        "identity_evidence": "directory + archived command model list (filename omits model)",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "62120f29b9b7ee195d7ba224867ab08f72c307141cf755ddeb70991ea2c6ed89",
+        "implementation_evidence": "Archive differs from comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_bfd90",
+      "display_name": "ProGen2 BFD90",
+      "table_s3_source_as_listed": "hugohrban/progen2-BFD90",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-BFD90",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_large",
+      "display_name": "ProGen2 Large",
+      "table_s3_source_as_listed": "hugohrban/progen2-large",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-large",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "progen2-large",
+        "command_selector": "hugohrban/progen2-large",
+        "identity_evidence": "directory + archived command model list (filename omits model)",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "62120f29b9b7ee195d7ba224867ab08f72c307141cf755ddeb70991ea2c6ed89",
+        "implementation_evidence": "Archive differs from comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_medium",
+      "display_name": "ProGen2 Medium",
+      "table_s3_source_as_listed": "hugohrban/progen2-medium",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-medium",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "progen2-medium",
+        "command_selector": "hugohrban/progen2-medium",
+        "identity_evidence": "directory + archived command model list (filename omits model)",
+        "score_artifact_count": 242,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "62120f29b9b7ee195d7ba224867ab08f72c307141cf755ddeb70991ea2c6ed89",
+        "implementation_evidence": "Archive differs from comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_oas",
+      "display_name": "ProGen2 OAS",
+      "table_s3_source_as_listed": "hugohrban/progen2-OAS",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-oas",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_small",
+      "display_name": "ProGen2 Small",
+      "table_s3_source_as_listed": "hugohrban/progen2-small",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-small",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "progen2-small",
+        "command_selector": "hugohrban/progen2-small",
+        "identity_evidence": "directory + archived command model list (filename omits model)",
+        "score_artifact_count": 217,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "62120f29b9b7ee195d7ba224867ab08f72c307141cf755ddeb70991ea2c6ed89",
+        "implementation_evidence": "Archive differs from comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_small_bidi",
+      "display_name": "ProGen2 Small (Bidi)",
+      "table_s3_source_as_listed": "hugohrban/progen2-small-mix7-bidi",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-small-mix7-bidi",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen2_small_mix7",
+      "display_name": "ProGen2 Small (Mix7)",
+      "table_s3_source_as_listed": "hugohrban/progen2-small-mix7",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "hugohrban/progen2-small-mix7",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "prosst_1024",
+      "display_name": "ProSST-1024",
+      "table_s3_source_as_listed": "AI4Protein/ProSST-1024",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "8c630087ff3cfee63e666105de85c0bab0760766"
+      ]
+    },
+    {
+      "model_key": "prosst_2048",
+      "display_name": "ProSST-2048",
+      "table_s3_source_as_listed": "AI4Protein/ProSST-2048",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "e94ffee7846d7f55c1bf5efa8ec7372a336ac4b8"
+      ]
+    },
+    {
+      "model_key": "prosst_4096",
+      "display_name": "ProSST-4096",
+      "table_s3_source_as_listed": "AI4Protein/ProSST-4096",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "63b0181e1540d45922e2e405281a6da7125c8e2e"
+      ]
+    },
+    {
+      "model_key": "prot_bert",
+      "display_name": "ProtBERT",
+      "table_s3_source_as_listed": "Rostlab/prot_bert",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "Rostlab/prot_bert",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "prot_bert_bfd",
+      "display_name": "ProtBERT-BFD",
+      "table_s3_source_as_listed": "Rostlab/prot_bert_bfd",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "Rostlab/prot_bert_bfd",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "protein_binding_site",
+      "display_name": "BindingSite-Pred",
+      "table_s3_source_as_listed": "jedwang/protein-binding-site-predictor",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "jedwang/protein-binding-site-predictor",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "proteinglm_3b_clm",
+      "display_name": "ProteinGLM 3B (CLM)",
+      "table_s3_source_as_listed": "biomap-research/proteinglm-3b-clm",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "proteinglm/proteinglm-3b-clm",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "proteinglm_3b_mlm",
+      "display_name": "ProteinGLM 3B (MLM)",
+      "table_s3_source_as_listed": "biomap-research/proteinglm-3b-mlm",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "biomap-research/proteinglm-3b-mlm",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "proteinglm-3b-mlm",
+        "command_selector": "biomap-research/proteinglm-3b-mlm",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 428,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/proteinglm/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "5f9d96e5a5cc626fa700577dcb92a435fc4f4f9eab6cd06ff1b9ac0071f2ef1b",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "protgpt2",
+      "display_name": "ProtGPT2",
+      "table_s3_source_as_listed": "nferruz/ProtGPT2",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "nferruz/ProtGPT2",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "ProtGPT2",
+        "command_selector": "nferruz/ProtGPT2",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 430,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/protgpt2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "0b01853920f3502d7fc153e048b72ff9277bc14d9a34524ce52c2a88c811c0bf",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "prot_t5_xl",
+      "display_name": "ProtT5-XL",
+      "table_s3_source_as_listed": "Rostlab/prot_t5_xl_uniref50",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": "973be27c52ee6474de9c945952a8008aeb2a1a73",
+      "evidence_scope": "The ProtT5 pin applies only to the additional zero-shot scoring run",
+      "inventory_status": "revision_zero_shot_protocol_pin",
+      "source_references": [
+        "973be27c52ee6474de9c945952a8008aeb2a1a73"
+      ]
+    },
+    {
+      "model_key": "roberta_protein",
+      "display_name": "RoBERTa-MLM",
+      "table_s3_source_as_listed": "shashwatsaini/RoBERTa-MLM-For-Protein-Clustering",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "shashwatsaini/RoBERTa-MLM-For-Protein-Clustering",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "saprot_1_3b_af2",
+      "display_name": "SaProt-1.3B (AF2)",
+      "table_s3_source_as_listed": "westlake-repl/SaProt_1.3B_AF2",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "314b94aee8eece41e5d52e0413f7df1cd00d3325"
+      ]
+    },
+    {
+      "model_key": "saprot_35m_af2",
+      "display_name": "SaProt-35M (AF2)",
+      "table_s3_source_as_listed": "westlake-repl/SaProt_35M_AF2",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "316cd4017d29f4657b959365f24b57f1ee278912"
+      ]
+    },
+    {
+      "model_key": "saprot_650m_af2",
+      "display_name": "SaProt-650M (AF2)",
+      "table_s3_source_as_listed": "westlake-repl/SaProt_650M_AF2",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "d9b9ad00ef61c0990e611b2b43f2231c7de24b38"
+      ]
+    },
+    {
+      "model_key": "saprot_650m_pdb",
+      "display_name": "SaProt-650M (PDB)",
+      "table_s3_source_as_listed": "westlake-repl/SaProt_650M_PDB",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": false,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "6f7468fdd0cdffe7e780bd4f57fa291df6b01867"
+      ]
+    },
+    {
+      "model_key": "venusplm_300m",
+      "display_name": "VenusPLM 300M",
+      "table_s3_source_as_listed": "AI4Protein/VenusPLM",
+      "evaluated_supervised": true,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "supervised": {
+        "representative_setting": "AbELA-Q",
+        "folds_compared": 5,
+        "run_selector": "AI4Protein/VenusPLM-300M",
+        "evidence": "Successful run record with matching fold and final metrics",
+        "runner_source": "train_04.py",
+        "runner_snapshot": "launcher default or module corroborated; launch-time file digest unavailable"
+      },
+      "zero_shot": {
+        "archive_model": "VenusPLM-300M",
+        "command_selector": "AI4Protein/VenusPLM-300M",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 412,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/VenusPLM/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "a26e8c98a8e698295a6a1fa9ec79fcada9d32ce9858a08ed7e4e5ee9c00b4f7f",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified",
+      "retained_notes": "Original S3 series URL and runtime selector retained as distinct fields."
+    },
+    {
+      "model_key": "progen2_xlarge",
+      "display_name": "ProGen2 XLarge",
+      "table_s3_source_as_listed": "hugohrban/progen2-xlarge; arXiv:2206.13517",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen2-xlarge",
+        "command_selector": "hugohrban/progen2-xlarge",
+        "identity_evidence": "directory + archived command model list (filename omits model)",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen2/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "62120f29b9b7ee195d7ba224867ab08f72c307141cf755ddeb70991ea2c6ed89",
+        "implementation_evidence": "Archive differs from comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh2_ext1",
+      "display_name": "Ankh2-ext1",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh2-ext1",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "ankh2-ext1",
+        "command_selector": "ElnaggarLab/ankh2-ext1",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "ankh2_ext2",
+      "display_name": "Ankh2-ext2",
+      "table_s3_source_as_listed": "ElnaggarLab/ankh2-ext2",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "ankh2-ext2",
+        "command_selector": "ElnaggarLab/ankh2-ext2",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/ankh/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "30d84d330cf3f606ae77f123dfce35e23c5e94c6906b76fce04a9b3e5ca4e4fd",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "esm2_t6_8m_ur50d",
+      "display_name": "ESM2-8M",
+      "table_s3_source_as_listed": "facebook/esm2_t6_8M_UR50D",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "esm2_t6_8M_UR50D",
+        "command_selector": "facebook/esm2_t6_8M_UR50D",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 440,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/esm/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "e70a959b75be4506b2347adeeb6ac12d77b650bfcfaf51b21e742faead792bd2",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "igbert_unpaired",
+      "display_name": "IgBERT Unpaired",
+      "table_s3_source_as_listed": "Exscientia/IgBert_unpaired",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "IgBert_unpaired",
+        "command_selector": "Exscientia/IgBert_unpaired",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 364,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/IgBert/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "706d44fd9177b3ae02e7d5e14c790079e98644fb57b9967eb328f0c3331b79a9",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "igt5",
+      "display_name": "IgT5",
+      "table_s3_source_as_listed": "Exscientia/IgT5",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "IgT5",
+        "command_selector": "Exscientia/IgT5",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 182,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/IgT5/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "6ec62973655ebbff2ef542755685fb9ed2fc6e8e7082c87965076eef03dc412b",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "igt5_unpaired",
+      "display_name": "IgT5 Unpaired",
+      "table_s3_source_as_listed": "Exscientia/IgT5_unpaired",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "IgT5_unpaired",
+        "command_selector": "Exscientia/IgT5_unpaired",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 182,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/IgT5/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "6ec62973655ebbff2ef542755685fb9ed2fc6e8e7082c87965076eef03dc412b",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_112m",
+      "display_name": "ProGen3-112M",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-112m",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-112m",
+        "command_selector": "Profluent-Bio/progen3-112m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_1b",
+      "display_name": "ProGen3-1B",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-1b",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-1b",
+        "command_selector": "Profluent-Bio/progen3-1b",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_219m",
+      "display_name": "ProGen3-219M",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-219m",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-219m",
+        "command_selector": "Profluent-Bio/progen3-219m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_339m",
+      "display_name": "ProGen3-339M",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-339m",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-339m",
+        "command_selector": "Profluent-Bio/progen3-339m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_3b",
+      "display_name": "ProGen3-3B",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-3b",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-3b",
+        "command_selector": "Profluent-Bio/progen3-3b",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "progen3_762m",
+      "display_name": "ProGen3-762M",
+      "table_s3_source_as_listed": "Profluent-Bio/progen3-762m",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "progen3-762m",
+        "command_selector": "Profluent-Bio/progen3-762m",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 214,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/progen3/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "93f69fdc8d6a8aaa9ecceda6445d3c20d67e04abae176c845c4fd413c8e43408",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "proteinglm_1b_mlm",
+      "display_name": "ProteinGLM 1B (MLM)",
+      "table_s3_source_as_listed": "biomap-research/proteinglm-1b-mlm",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "proteinglm-1b-mlm",
+        "command_selector": "biomap-research/proteinglm-1b-mlm",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 428,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/proteinglm/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "5f9d96e5a5cc626fa700577dcb92a435fc4f4f9eab6cd06ff1b9ac0071f2ef1b",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "proteinglm_10b_mlm",
+      "display_name": "ProteinGLM 10B (MLM)",
+      "table_s3_source_as_listed": "biomap-research/proteinglm-10b-mlm",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "explicit_release_or_epoch_labels": {},
+      "zero_shot": {
+        "archive_model": "proteinglm-10b-mlm",
+        "command_selector": "biomap-research/proteinglm-10b-mlm",
+        "identity_evidence": "score filename + archived command model list",
+        "score_artifact_count": 428,
+        "datasets_in_archive": [
+          "ABBind",
+          "AbDesign",
+          "BindingGYM",
+          "SKEMPI"
+        ],
+        "engine_archive_member": "AbGYM/src/baselines/proteinglm/compute_fitness_multi_pdb.py",
+        "archive_engine_sha256": "5f9d96e5a5cc626fa700577dcb92a435fc4f4f9eab6cd06ff1b9ac0071f2ef1b",
+        "implementation_evidence": "Archive matches comparison copy. No execution-time digest."
+      },
+      "evidence_status": "run_or_output_variant_identified"
+    },
+    {
+      "model_key": "proteinmpnn",
+      "display_name": "ProteinMPNN",
+      "table_s3_source_as_listed": "Dauparas et al., Science 378, 49–56 (2022).",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "8907e6671bfbfc92303b5f79c4b5e6ce47cdef57"
+      ]
+    },
+    {
+      "model_key": "ligandmpnn",
+      "display_name": "LigandMPNN",
+      "table_s3_source_as_listed": "Dauparas et al., Nat. Methods 22, 717–723 (2025).",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "26ec57ac976ade5379920dbd43c7f97a91cf82de"
+      ]
+    },
+    {
+      "model_key": "esm_if1",
+      "display_name": "ESM-IF1",
+      "table_s3_source_as_listed": "Hsu et al., Proc. Mach. Learn. Res. 162, 8946–8970 (2022).",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "574b90867f9a1f0184dbe7c027d55d93cc1eda93"
+      ]
+    },
+    {
+      "model_key": "antifold",
+      "display_name": "AntiFold",
+      "table_s3_source_as_listed": "Høie et al., Bioinform. Adv. 5, vbae202 (2025).",
+      "evaluated_supervised": false,
+      "evaluated_zero_shot": true,
+      "accepted_run_upstream_commit": null,
+      "evidence_scope": "Asset metadata alone does not identify a historical run",
+      "inventory_status": "versioned_assets",
+      "source_references": [
+        "789d46786624c01eb44f177ef4c0deeeb6e77469"
+      ]
+    }
+  ]
+}

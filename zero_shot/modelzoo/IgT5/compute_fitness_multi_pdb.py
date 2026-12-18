@@ -1,25 +1,16 @@
 from __future__ import annotations
 
-import argparse
 import os
-from typing import List, Optional
-
-import pandas as pd
-import torch
-from tqdm import tqdm
-from transformers import T5EncoderModel, T5Tokenizer
-from filelock import FileLock
-
-# Import from IgBert's dms_utils since IgT5 is also antibody-focused
 import sys
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'IgBert'))
-from dms_utils import (
-    build_cache_dir,
-    build_output_path,
-    iter_mutations,
-    sanitize_sequence,
-    sha256_upper,
-)
+from pathlib import Path
+from typing import Optional, TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "IgBert"))
+
+from paired_input import parse_cli, score_table, apply_changes
+
+if TYPE_CHECKING:
+    import torch
 
 
 class IgT5Engine:
@@ -31,6 +22,12 @@ class IgT5Engine:
         device: Optional[str] = None,
         use_fp16_infer: bool = False,
     ) -> None:
+        from transformers import T5EncoderModel, T5Tokenizer
+        from dms_utils import sanitize_sequence, sha256_upper
+        import torch
+
+        self.normalize = sanitize_sequence
+        self.digest = sha256_upper
         self.device = (
             torch.device(device)
             if device
@@ -69,7 +66,7 @@ class IgT5Engine:
 
     def get_log_probs(self, sequence_heavy: str, sequence_light: str) -> torch.Tensor:
         """
-        Get per-residue log-probabilities for paired antibody sequences.
+        Get encoder embeddings for paired antibody sequences.
 
         Args:
             sequence_heavy: Heavy chain sequence string.
@@ -79,12 +76,14 @@ class IgT5Engine:
             CPU tensor of shape [L, D] where L is total sequence length (heavy + light)
             and D is the embedding dimension, stored in float16 for efficiency.
         """
-        seq_heavy = sanitize_sequence(sequence_heavy)
-        seq_light = sanitize_sequence(sequence_light)
+        import torch
+        from filelock import FileLock
+        seq_heavy = self.normalize(sequence_heavy)
+        seq_light = self.normalize(sequence_light)
 
         # Create a unique hash for the paired sequence
         combined_seq = seq_heavy + "|" + seq_light
-        seq_hash = sha256_upper(combined_seq)
+        seq_hash = self.digest(combined_seq)
 
         cache_path = os.path.join(self.cache_dir, "wt", f"{seq_hash}.pt")
         lock_path = cache_path + ".lock"
@@ -115,6 +114,7 @@ class IgT5Engine:
             Tensor of shape [L, D] where L is the combined sequence length.
         """
         # Format sequences as expected by IgT5: space-separated with </s> separator
+        import torch
         paired_sequence = ' '.join(sequence_heavy) + ' </s> ' + ' '.join(sequence_light)
 
         # Tokenize
@@ -130,6 +130,8 @@ class IgT5Engine:
         input_ids = tokens['input_ids'].to(self.device)
         attention_mask = tokens['attention_mask'].to(self.device)
 
+        if (input_ids == self.tokenizer.unk_token_id).any().item():
+            raise ValueError("IgT5 unrecognized sequence token")
         # Get embeddings from encoder
         with torch.inference_mode():
             output = self.model(
@@ -140,7 +142,10 @@ class IgT5Engine:
 
         # Mask out special tokens (as per IgT5 documentation)
         special_tokens_mask = tokens["special_tokens_mask"][0].to(self.device)
-        residue_embeddings = residue_embeddings[special_tokens_mask == 0]  # [L, D]
+        # Preserve the archived tokenizer mask for the embedding-distance calculation.
+        residue_embeddings = residue_embeddings[special_tokens_mask == 0]
+        if not len(residue_embeddings):
+            raise ValueError("IgT5 tokenizer returned no residue embeddings")
 
         return residue_embeddings
 
@@ -149,33 +154,10 @@ def compute_pseudolikelihood_score(
     embeddings_wt: torch.Tensor,
     embeddings_mut: torch.Tensor,
 ) -> float:
-    """
-    Compute a pseudolikelihood-style score for mutations.
-
-    Since IgT5 is an encoder-only model (not a masked LM), we compute scores
-    based on the change in embedding similarity/distance.
-
-    Args:
-        embeddings_wt: WT embeddings [L, D].
-        embeddings_mut: Mutant embeddings [L, D].
-
-    Returns:
-        A score (higher is better for the mutant).
-    """
-    # Simple scoring: negative L2 distance between embeddings
-    # This is a proxy for "how different" the mutant is from WT
-    # You may want to use cosine similarity or other metrics
-
-    # Convert to float32 for computation
-    emb_wt = embeddings_wt.float()
-    emb_mut = embeddings_mut.float()
-
-    # Compute mean squared difference
-    mse = torch.mean((emb_wt - emb_mut) ** 2).item()
-
-    # Return negative MSE (so lower distance = higher score = "more similar to WT")
-    # This might need to be inverted depending on your fitness definition
-    return -mse
+    """Negative mean squared difference between aligned encoder representations."""
+    if embeddings_wt.shape != embeddings_mut.shape:
+        raise ValueError("unaligned IgT5 embeddings")
+    return -((embeddings_wt.float() - embeddings_mut.float()) ** 2).mean().item()
 
 
 def score_mutations(
@@ -207,206 +189,26 @@ def score_mutations(
     Returns:
         A float score.
     """
-    # If both mutations are empty or "WT", return 0
-    if (not global_mut_heavy or str(global_mut_heavy).strip() in {"WT", ""}) and \
-       (not global_mut_light or str(global_mut_light).strip() in {"WT", ""}):
+    if not strict_wt_check:
+        raise ValueError("WT validation cannot be disabled")
+    mh = apply_changes(sequence_heavy, global_mut_heavy, offset_idx)
+    ml = apply_changes(sequence_light, global_mut_light, offset_idx)
+    if (mh, ml) == (sequence_heavy, sequence_light):
         return 0.0
-
-    # Get WT embeddings
-    embeddings_wt = engine.get_log_probs(sequence_heavy, sequence_light).float()
-
-    # Apply mutations to create mutant sequences
-    mut_heavy = list(sequence_heavy)
-    mut_light = list(sequence_light)
-
-    # Apply heavy chain mutations
-    if global_mut_heavy and str(global_mut_heavy).strip() not in {"WT", ""}:
-        for wt, pos, mt in iter_mutations(str(global_mut_heavy)):
-            idx0 = pos - offset_idx
-            if 0 <= idx0 < len(sequence_heavy):
-                if strict_wt_check and sequence_heavy[idx0].upper() != wt.upper():
-                    prefix = f"[{context}] " if context else ""
-                    raise AssertionError(
-                        f"[Input file: {input_csv or 'unknown'}] "
-                        f"{prefix}WT mismatch in heavy chain at position {pos}. "
-                        f"Expected {wt}, found {sequence_heavy[idx0]}"
-                    )
-                mut_heavy[idx0] = mt
-
-    # Apply light chain mutations
-    if global_mut_light and str(global_mut_light).strip() not in {"WT", ""}:
-        for wt, pos, mt in iter_mutations(str(global_mut_light)):
-            idx0 = pos - offset_idx
-            if 0 <= idx0 < len(sequence_light):
-                if strict_wt_check and sequence_light[idx0].upper() != wt.upper():
-                    prefix = f"[{context}] " if context else ""
-                    raise AssertionError(
-                        f"[Input file: {input_csv or 'unknown'}] "
-                        f"{prefix}WT mismatch in light chain at position {pos}. "
-                        f"Expected {wt}, found {sequence_light[idx0]}"
-                    )
-                mut_light[idx0] = mt
-
-    # Get mutant embeddings
-    mut_heavy_seq = ''.join(mut_heavy)
-    mut_light_seq = ''.join(mut_light)
-    embeddings_mut = engine.get_log_probs(mut_heavy_seq, mut_light_seq).float()
-
-    # Compute score
-    score = compute_pseudolikelihood_score(
-        embeddings_wt,
-        embeddings_mut
+    return compute_pseudolikelihood_score(
+        engine.get_log_probs(sequence_heavy, sequence_light),
+        engine.get_log_probs(mh, ml),
     )
 
-    return float(score)
 
+def main():
+    args, rows, pairs = parse_cli("IgT5")
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--model-path",
-        default="Exscientia/IgT5",
-        help="Path or HuggingFace model ID for IgT5",
-    )
-    parser.add_argument(
-        "--input-csv",
-        required=True,
-        help="Input CSV/TSV file",
-    )
-    parser.add_argument(
-        "--output-dir",
-        required=True,
-        help="Output directory for result CSVs",
-    )
-    parser.add_argument(
-        "--focus",
-        type=int,
-        default=1,
-        help="1=drop silent chains, 0=keep all chains",
-    )
-    parser.add_argument(
-        "--offset",
-        type=int,
-        default=1,
-        help="Mutation position offset, usually 1",
-    )
-    parser.add_argument(
-        "--cache-dir",
-        default="./logits_cache",
-        help="Cache directory",
-    )
-    parser.add_argument(
-        "--device",
-        default=None,
-        help="Device string, e.g. cuda:0 or cpu",
-    )
-    parser.add_argument(
-        "--fp16-infer",
-        action="store_true",
-        help="Enable FP16 inference on GPU",
-    )
-    parser.add_argument(
-        "--no-strict-wt-check",
-        dest="strict_wt_check",
-        action="store_false",
-        help="Disable WT mismatch checks",
-    )
-    parser.set_defaults(strict_wt_check=True)
-    args = parser.parse_args()
+    def score(engine, pair):
+        return score_mutations(pair.heavy_mut, pair.light_mut, sequence_heavy=pair.heavy,
+                               sequence_light=pair.light, engine=engine, offset_idx=args.offset)
 
-    cache_dir = build_cache_dir(
-        args.cache_dir,
-        args.model_path,
-        fp16=args.fp16_infer,
-        focus=(args.focus == 1),
-    )
-    print(f"Cache dir: {cache_dir}")
-
-    output_path = build_output_path(
-        args.output_dir,
-        args.input_csv,
-        args.model_path,
-        mode="wt",  # IgT5 only has one mode (encoder-based)
-        fp16=args.fp16_infer,
-        focus=(args.focus == 1),
-    )
-    os.makedirs(args.output_dir, exist_ok=True)
-    print(f"Output file: {output_path}")
-
-    engine = IgT5Engine(
-        args.model_path,
-        cache_dir,
-        device=args.device,
-        use_fp16_infer=args.fp16_infer,
-    )
-
-    sep = "\t" if args.input_csv.endswith(".tsv") else ","
-    print(f"Reading input file: {args.input_csv}")
-    df = pd.read_csv(args.input_csv, sep=sep)
-
-    # IgT5 expects paired antibody data with heavy and light chains
-    # We need to extract these from the wildtype_sequence and mutant columns
-
-    final_scores: List[Optional[float]] = [None] * len(df)
-
-    print(f"Starting scoring with IgT5")
-
-    # Process each row
-    for idx in tqdm(range(len(df)), desc="Scoring mutations"):
-        try:
-            # Get wildtype sequences (assuming dict format: {'H': 'seq1', 'L': 'seq2'})
-            wt_seq_dict = eval(df.loc[idx, 'wildtype_sequence']) if isinstance(df.loc[idx, 'wildtype_sequence'], str) else df.loc[idx, 'wildtype_sequence']
-
-            # Get mutations (assuming dict format: {'H': 'H91Y:K120A', 'L': ''})
-            mutant_dict = eval(df.loc[idx, 'mutant']) if isinstance(df.loc[idx, 'mutant'], str) else df.loc[idx, 'mutant']
-
-            # Extract heavy and light chain sequences
-            # Common chain IDs: H (heavy), L (light) or VH, VL
-            heavy_chain_id = None
-            light_chain_id = None
-
-            for chain_id in wt_seq_dict.keys():
-                if chain_id in ['H', 'VH', 'HEAVY']:
-                    heavy_chain_id = chain_id
-                elif chain_id in ['L', 'VL', 'LIGHT']:
-                    light_chain_id = chain_id
-
-            if heavy_chain_id is None or light_chain_id is None:
-                # If we can't identify heavy/light chains, skip
-                final_scores[idx] = 0.0
-                continue
-
-            seq_heavy = sanitize_sequence(wt_seq_dict[heavy_chain_id])
-            seq_light = sanitize_sequence(wt_seq_dict[light_chain_id])
-
-            mut_heavy = mutant_dict.get(heavy_chain_id, "")
-            mut_light = mutant_dict.get(light_chain_id, "")
-
-            if not seq_heavy or not seq_light:
-                final_scores[idx] = 0.0
-                continue
-
-            score = score_mutations(
-                mut_heavy,
-                mut_light,
-                sequence_heavy=seq_heavy,
-                sequence_light=seq_light,
-                engine=engine,
-                offset_idx=args.offset,
-                strict_wt_check=args.strict_wt_check,
-                input_csv=args.input_csv,
-                context=f"row {idx}"
-            )
-
-            final_scores[idx] = score
-
-        except Exception as e:
-            print(f"Error processing row {idx}: {e}")
-            final_scores[idx] = None
-
-    df["igt5_score"] = final_scores
-    df.to_csv(output_path, index=False)
-    print(f"Done. Results saved to: {output_path}")
+    score_table(args, rows, pairs, "igt5_score", "wt", IgT5Engine, score)
 
 
 if __name__ == "__main__":

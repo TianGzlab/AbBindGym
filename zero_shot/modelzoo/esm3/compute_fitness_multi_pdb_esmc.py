@@ -15,6 +15,7 @@ from dms_utils import (
     build_output_path,
     compute_overlap_weights,
     iter_mutations,
+    log_run_source,
     preprocess_dataframe,
     sanitize_sequence,
     sha256_upper,
@@ -22,11 +23,7 @@ from dms_utils import (
 
 
 class ESMEngine:
-    """
-    Unified Inference Engine for ESM3 and ESMC models.
-    Supports:
-      - ESMC (e.g., esmc_600m)
-    """
+    """Inference engine for ESMC models."""
 
     def __init__(
         self,
@@ -194,7 +191,6 @@ class ESMEngine:
             B = int(tok.numel())
 
             if T <= W:
-                # 确保不会因为batch_size过大导致索引越界
                 if b0 + batch_size > L:
                     B = L - b0
                     tok = token_idx_all[b0 : b0 + B]
@@ -292,7 +288,7 @@ def main() -> None:
     parser.add_argument(
         "--model-name",
         required=True,
-        help="Model name or path. E.g., 'esmc_600m' or 'esm3_sm_open_v1'",
+        help="ESMC model name or path, for example 'esmc_600m'.",
     )
     parser.add_argument(
         "--input-csv",
@@ -346,8 +342,9 @@ def main() -> None:
     )
     parser.set_defaults(strict_wt_check=True)
     args = parser.parse_args()
+    if args.model_name == "esm3_sm_open_v1":
+        parser.error("Use compute_fitness_multi_pdb_esm3.py for this ESM3 model.")
 
-    # Cache 目录逻辑
     cache_dir = build_cache_dir(
         args.cache_dir,
         args.model_name,
@@ -366,6 +363,7 @@ def main() -> None:
     )
     os.makedirs(args.output_dir, exist_ok=True)
     print(f"Output file: {output_path}")
+    log_run_source(args.model_name, __file__, output_path)
 
     engine = ESMEngine(
         args.model_name,
@@ -412,8 +410,7 @@ def main() -> None:
                 context=f"row {row_idx}",
             )
 
-    prefix = "esmc" if "esmc" in args.model_name.lower() else "esm3"
-    df[f"{prefix}_{args.mode}_score"] = final_scores
+    df[f"{engine.model_type}_{args.mode}_score"] = final_scores
 
     df.to_csv(output_path, index=False)
     print(f"Done. Results saved to: {output_path}")

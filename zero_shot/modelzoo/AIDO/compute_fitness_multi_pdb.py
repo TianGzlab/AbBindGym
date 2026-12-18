@@ -522,7 +522,7 @@ def main():
                          for idx in group.row_indices]
         })
 
-        # Show up to 10 mismatch examples from this group's mutations
+        # Check for mismatches without printing mutation records.
         mismatch_examples = []
         for mut in group_df["mutant"].tolist():
             for sub_mutant in str(mut).split(":"):
@@ -542,12 +542,7 @@ def main():
             if len(mismatch_examples) >= 10:
                 break
         if mismatch_examples:
-            print("DEBUG: Found mismatch examples (mut, idx, wt, actual):")
-            for ex in mismatch_examples:
-                print("  ", ex)
-        else:
-            print("DEBUG: No WT mismatches found in group_df mutations (based on q_seq).")
-
+            print("Warning: one or more mutation labels disagree with the reference sequence.")
 
         # Inference
         all_poses, logits_table = engine.get_log_probs(

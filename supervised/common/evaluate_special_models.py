@@ -21,25 +21,21 @@ Usage:
 
 Output:
     - Updates the existing CSV summary file with CCC, GMFE, P2_within, P3_within metrics
-    - Creates a new CSV file with suffix "_with_metrics.csv"
+    - Creates a new CSV file with suffix "_evaluated.csv"
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import math
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd
-import torch
-from scipy.stats import spearmanr, pearsonr, kendalltau
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader
 
 # Allow both `python -m supervised.common.evaluate_special_models` and direct
@@ -50,245 +46,32 @@ from supervised.common.base_runner import (
     AffinityRegressor,
     SequenceDataset,
     build_encoder,
-    load_splits,
+    evaluate_with_predictions,
+    fold_context,
+    fold_frames,
+    load_checkpoint,
+    load_special_inputs,
+    scaled_frame,
     sequence_collate,
-    standardize_dataframe,
 )
 
-# --------------------------------------------------------------------------------------
-# Additional Metrics (from train.py)
-# --------------------------------------------------------------------------------------
 
-
-def _concordance_ccc(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Concordance correlation coefficient (Lin's CCC)."""
-    x = np.asarray(y_true).astype(float)
-    y = np.asarray(y_pred).astype(float)
-
-    if x.size < 2:
-        return np.nan
-
-    mx, my = np.mean(x), np.mean(y)
-    vx, vy = np.var(x), np.var(y)
-
-    # Pearson r
-    r_num = np.sum((x - mx) * (y - my))
-    r_den = np.sqrt(np.sum((x - mx) ** 2) * np.sum((y - my) ** 2))
-    if r_den == 0:
-        return np.nan
-    r = r_num / r_den
-
-    ccc = (2 * r * np.sqrt(vx) * np.sqrt(vy)) / (vx + vy + (mx - my) ** 2 + 1e-12)
-    return float(ccc)
-
-
-def label_to_kd(pkd_values: np.ndarray, target_name: str = 'pkd') -> np.ndarray:
-    """Convert pKd to Kd (M)."""
-    if target_name.lower() == 'pkd':
-        # pKd = -log10(Kd), so Kd = 10^(-pKd)
-        return np.power(10.0, -pkd_values)
-    else:
-        # If not pKd, assume already in Kd units
-        return pkd_values
-
-
-def evaluate_with_all_metrics(
-    model: AffinityRegressor,
-    loader: DataLoader,
-    target_name: str = 'pkd',
-) -> Tuple[Dict[str, float], pd.DataFrame]:
-    """Evaluate model with all metrics including CCC, GMFE, P2_within, P3_within."""
-    model.eval()
-    preds = []
-    trues = []
-    indices = []
-
-    with torch.no_grad():
-        for hc, lc, antigens, hc_present, lc_present, labels, batch_indices in loader:
-            out = model(hc, lc, antigens, hc_present.to(DEVICE), lc_present.to(DEVICE))
-            # Check for NaN in model output
-            if torch.isnan(out).any():
-                print(f"[WARN] Model output contains NaN values ({torch.isnan(out).sum().item()} / {out.numel()})")
-                out = torch.nan_to_num(out, nan=0.0)
-            preds.append(out.cpu())
-            trues.append(labels.cpu())
-            indices.extend(batch_indices)
-
-    if not preds:
-        return {
-            "MSE": math.nan,
-            "RMSE": math.nan,
-            "MAE": math.nan,
-            "R2": math.nan,
-            "Spearman": math.nan,
-            "Spearman_p": math.nan,
-            "Pearson": math.nan,
-            "Pearson_p": math.nan,
-            "KendallTau": math.nan,
-            "KendallTau_p": math.nan,
-            "CCC": math.nan,
-            "GMFE": math.nan,
-            "P2_within": math.nan,
-            "P3_within": math.nan,
-        }, pd.DataFrame()
-
-    pred = torch.cat(preds).numpy()
-    true = torch.cat(trues).numpy()
-
-    # Check for NaN values
-    if np.isnan(pred).any():
-        print(f"[WARN] Predictions contain {np.isnan(pred).sum()} NaN values, replacing with 0")
-        pred = np.nan_to_num(pred, nan=0.0)
-    if np.isnan(true).any():
-        print(f"[WARN] True values contain {np.isnan(true).sum()} NaN values, replacing with 0")
-        true = np.nan_to_num(true, nan=0.0)
-
-    # Calculate basic metrics
-    mse = float(mean_squared_error(true, pred))
-    rmse = float(np.sqrt(mse))
-    mae = float(mean_absolute_error(true, pred))
-
-    try:
-        r2 = float(r2_score(true, pred))
-    except Exception:
-        r2 = math.nan
-
-    try:
-        spear, spear_p = spearmanr(true, pred)
-        spear = float(spear) if not math.isnan(spear) else math.nan
-        spear_p = float(spear_p) if spear_p is not None else math.nan
-    except Exception:
-        spear = math.nan
-        spear_p = math.nan
-
-    try:
-        pear, pear_p = pearsonr(true, pred)
-        pear = float(pear) if not math.isnan(pear) else math.nan
-        pear_p = float(pear_p) if pear_p is not None else math.nan
-    except Exception:
-        pear = math.nan
-        pear_p = math.nan
-
-    try:
-        kendall, kendall_p = kendalltau(true, pred)
-        kendall = float(kendall) if not math.isnan(kendall) else math.nan
-        kendall_p = float(kendall_p) if kendall_p is not None else math.nan
-    except Exception:
-        kendall = math.nan
-        kendall_p = math.nan
-
-    # Calculate CCC
-    try:
-        ccc = _concordance_ccc(true, pred)
-    except Exception:
-        ccc = math.nan
-
-    # Calculate GMFE, P2_within, P3_within (only for pKd targets)
-    gmfe = math.nan
-    p2_within = math.nan
-    p3_within = math.nan
-
-    if target_name.lower() == 'pkd':
-        try:
-            kd_true = label_to_kd(true, target_name)
-            kd_pred = label_to_kd(pred, target_name)
-            eps = 1e-12
-
-            # GMFE: Geometric Mean Fold Error
-            gmfe = float(np.exp(np.mean(np.abs(np.log(np.maximum(kd_pred, eps) / np.maximum(kd_true, eps))))))
-
-            # P2_within and P3_within: proportion within 2-fold and 3-fold
-            ratio = np.maximum(kd_true, kd_pred) / np.maximum(np.minimum(kd_true, kd_pred), eps)
-            p2_within = float(np.mean(ratio <= 2.0))
-            p3_within = float(np.mean(ratio <= 3.0))
-        except Exception as e:
-            print(f"[WARN] Failed to calculate GMFE/P2/P3: {e}")
-
-    metrics = {
-        "MSE": mse,
-        "RMSE": rmse,
-        "MAE": mae,
-        "R2": r2,
-        "Spearman": spear,
-        "Spearman_p": spear_p,
-        "Pearson": pear,
-        "Pearson_p": pear_p,
-        "KendallTau": kendall,
-        "KendallTau_p": kendall_p,
-        "CCC": ccc,
-        "GMFE": gmfe,
-        "P2_within": p2_within,
-        "P3_within": p3_within,
-    }
-
-    # Create predictions DataFrame
-    pred_df = pd.DataFrame({
-        'index': indices,
-        'true': true,
-        'pred': pred,
-    })
-
-    return metrics, pred_df
-
-
-def load_checkpoint_for_eval(
-    model: AffinityRegressor,
-    checkpoint_path: Path,
-) -> bool:
-    """Load checkpoint for evaluation. Returns True if successful."""
-    if not checkpoint_path.exists():
-        print(f"[ERROR] Checkpoint not found: {checkpoint_path}")
-        return False
-
-    try:
-        checkpoint = torch.load(checkpoint_path, map_location=DEVICE)
-        model.load_state_dict(checkpoint['state_dict'])
-        print(f"  OK: Loaded checkpoint from {checkpoint_path}")
-        return True
-    except Exception as e:
-        print(f"[ERROR] Failed to load checkpoint: {e}")
-        return False
-
-
-def evaluate_fold(
-    model_key: str,
-    fold_idx: int,
-    test_df: pd.DataFrame,
-    checkpoint_path: Path,
-    target_name: str,
-    batch_size: int = 16,
-    max_length: int = 512,
-) -> Optional[Dict[str, float]]:
-    """Evaluate a single fold."""
-    print(f"[Fold {fold_idx}] Evaluating...")
-
-    # Build model
+def evaluate_fold(model_key, fold_idx, train_df, valid_df, test_df, checkpoint_path,
+                  target_name, using_dms, kd_metrics_enabled, batch_size=16, max_length=512):
+    """Recreate the training transformation without fitting on test labels."""
     encoder = build_encoder(model_key, max_length)
-    model = AffinityRegressor(encoder=encoder).to(DEVICE)
-
-    # Load checkpoint
-    if not load_checkpoint_for_eval(model, checkpoint_path):
-        return None
-
-    # Create test loader
-    test_loader = DataLoader(
-        SequenceDataset(test_df),
-        batch_size=batch_size,
-        shuffle=False,
-        num_workers=0,
-        collate_fn=sequence_collate,
+    model = AffinityRegressor(encoder=encoder, max_length=max_length).to(DEVICE)
+    scaler = StandardScaler().fit(train_df[["affinity"]])
+    context = fold_context(model, fold_idx, target_name, scaler, train_df, valid_df, test_df,
+                           using_dms, kd_metrics_enabled)
+    load_checkpoint(model, checkpoint_path, context)
+    scaled = scaled_frame(test_df, scaler)
+    loader = DataLoader(SequenceDataset(scaled, double_labels=True), batch_size=batch_size,
+                        shuffle=False, num_workers=0, collate_fn=sequence_collate)
+    return evaluate_with_predictions(
+        model, loader, target=target_name, using_dms=using_dms,
+        kd_metrics_enabled=kd_metrics_enabled, scaler=scaler,
     )
-
-    # Evaluate
-    metrics, _ = evaluate_with_all_metrics(model, test_loader, target_name)
-
-    print(f"[Fold {fold_idx}] Results:")
-    print(f"  MSE={metrics['MSE']:.4f} RMSE={metrics['RMSE']:.4f} MAE={metrics['MAE']:.4f}")
-    print(f"  Spearman={metrics['Spearman']:.4f} Pearson={metrics['Pearson']:.4f}")
-    print(f"  CCC={metrics['CCC']:.4f} GMFE={metrics['GMFE']:.4f}")
-    print(f"  P2_within={metrics['P2_within']:.4f} P3_within={metrics['P3_within']:.4f}")
-
-    return metrics
 
 
 def run_evaluation(
@@ -313,45 +96,17 @@ def run_evaluation(
     print(f"Device: {DEVICE}")
     print(f"{'='*80}\n")
 
-    # Load data
-    df_raw = pd.read_csv(data_path)
-    dataset, _ = standardize_dataframe(df_raw, target_column=target_column)
-    splits = load_splits(str(splits_path))
-
-    print(f"Loaded {len(dataset)} samples, {len(splits)} folds\n")
-
+    dataset, splits, info = load_special_inputs(data_path, splits_path, target_column)
     fold_results: List[Dict[str, float]] = []
-
     for fold_idx, fold in enumerate(splits):
-        test_idx = fold.get("test_idx", [])
-        if not test_idx:
-            print(f"[WARN] Fold {fold_idx} missing test indices, skipping")
-            continue
-
-        test_df = dataset.iloc[test_idx].reset_index(drop=True)
-
-        # Find checkpoint
-        checkpoint_path = checkpoint_root / model_key / f'fold_{fold_idx}' / 'best.pt'
-
-        # Evaluate fold
-        metrics = evaluate_fold(
-            model_key=model_key,
-            fold_idx=fold_idx,
-            test_df=test_df,
-            checkpoint_path=checkpoint_path,
-            target_name=target_column,
-            batch_size=batch_size,
-            max_length=max_length,
+        checkpoint_path = checkpoint_root / model_key / f"fold_{fold_idx}" / "best.pt"
+        metrics, _ = evaluate_fold(
+            model_key, fold_idx, *fold_frames(dataset, fold), checkpoint_path,
+            target_column, info["using_dms"], info["kd_metrics_enabled"], batch_size, max_length,
         )
-
-        if metrics is not None:
-            metrics["Fold"] = fold_idx + 1  # 1-indexed for consistency
-            fold_results.append(metrics)
-        print()
-
-    if not fold_results:
-        print("[ERROR] No folds were successfully evaluated")
-        return
+        metrics["Fold"] = fold_idx + 1
+        fold_results.append(metrics)
+        print(f"Fold {fold_idx + 1}: RMSE={metrics['RMSE']:.4f}, Spearman={metrics['Spearman']:.4f}")
 
     # Save results
     save_evaluation_results(

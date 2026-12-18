@@ -29,6 +29,7 @@ from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from common.greedy_balanced_kfold import greedy_balanced_kfold
+from common.abcov_targets import direct_kd_nm, ic50_column, ic50_molar, profile_molar, resolve_profile
 
 try:
     import matplotlib.pyplot as plt
@@ -43,7 +44,6 @@ DATASET_NAME = "AbCoV"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_PATH = (REPO_ROOT / "data/supervised/cleaned_inputs/AbCoV/Rawat2022_AbCoV.csv").resolve()
 DEFAULT_OUTPUT_DIR = REPO_ROOT / f"data/supervised/clustered_benchmarks/{DATASET_NAME}"
-TYPICAL_IGG_MW_DA = 150000
 
 
 @dataclass(frozen=True)
@@ -223,9 +223,7 @@ def to_numeric_series(series: pd.Series) -> pd.Series:
 
 
 def ic50_ugml_to_kd_nm(ic50_ugml: pd.Series) -> pd.Series:
-    ic50_values = to_numeric_series(ic50_ugml)
-    kd_m = ic50_values * (1000.0 / TYPICAL_IGG_MW_DA) * 1e-9
-    return kd_m * 1e9
+    return ic50_molar(ic50_ugml) * 1e9
 
 
 def kd_nm_to_pkd(kd_nm: pd.Series) -> pd.Series:
@@ -237,35 +235,23 @@ def kd_nm_to_pkd(kd_nm: pd.Series) -> pd.Series:
     return pkd
 
 
-def get_direct_kd_nm(df: pd.DataFrame) -> pd.Series:
-    if "Affinity_Kd_nM" in df.columns:
-        return to_numeric_series(df["Affinity_Kd_nM"])
-    if "Kd" in df.columns:
-        return to_numeric_series(df["Kd"])
-    if "KD(M)" in df.columns:
-        return to_numeric_series(df["KD(M)"]) * 1e9
-    return pd.Series(np.nan, index=df.index, dtype=float)
-
-
 def build_profile_dataset(df: pd.DataFrame, profile: TargetProfile) -> pd.DataFrame:
     profile_df = df.copy()
 
-    direct_kd_nm = get_direct_kd_nm(profile_df)
-    if direct_kd_nm.notna().any():
-        profile_df["Direct_Affinity_Kd_nM"] = direct_kd_nm
-        profile_df["Direct_Affinity_pKd"] = kd_nm_to_pkd(direct_kd_nm)
+    if "Target_Profile" in df or "Target_Source" in df:
+        raise ValueError("Prepare profiles from raw measurements, not a derived profile CSV")
+    measured_nm = direct_kd_nm(profile_df)
+    if measured_nm.notna().any():
+        profile_df["Direct_Affinity_Kd_nM"] = measured_nm
+        profile_df["Direct_Affinity_pKd"] = kd_nm_to_pkd(measured_nm)
 
     if profile.name == "ic50pkd":
-        if "IC50 [ug/mL]" not in profile_df.columns:
-            raise ValueError("IC50 [ug/mL] column is required for the ic50pkd profile.")
-        ic50_str = profile_df["IC50 [ug/mL]"].astype(str).str.strip()
-        valid_quantitative = ~ic50_str.str.startswith("<")
-        profile_df = profile_df.loc[valid_quantitative].copy()
-        profile_df["Affinity_Kd_nM"] = ic50_ugml_to_kd_nm(profile_df["IC50 [ug/mL]"])
+        # Inequalities and non-numeric values convert to NaN and are filtered below.
+        profile_df["Affinity_Kd_nM"] = ic50_ugml_to_kd_nm(profile_df[ic50_column(profile_df)])
         profile_df["Target_Source"] = "IC50_derived"
     elif profile.name == "pkd":
         # Reuse the canonical output column name for the active target profile.
-        profile_df["Affinity_Kd_nM"] = get_direct_kd_nm(profile_df)
+        profile_df["Affinity_Kd_nM"] = measured_nm
         profile_df["Target_Source"] = "direct_KD"
     else:
         raise ValueError(f"Unsupported target profile: {profile.name}")
@@ -284,6 +270,13 @@ def build_clustered_dataset(config: ClusterConfig, profile: TargetProfile, force
     ensure_dir(csv_dir)
     output_csv = csv_dir / f"{profile.stem}.csv"
     if output_csv.exists() and not force:
+        # Do not reuse a stale derived scale for split summaries.
+        cached = pd.read_csv(output_csv)
+        selected = resolve_profile(cached, {"target_profile": profile.name})
+        values, _ = profile_molar(cached, selected)
+        if (not np.allclose(cached["Affinity_Kd_nM"], values * 1e9, atol=0, rtol=1e-7)
+                or not np.allclose(cached["Affinity_pKd"], -np.log10(values), atol=1e-7, rtol=0)):
+            raise ValueError("Cached profile has stale labels. Use a new output directory for preparation.")
         print(f"Reusing existing clustered dataset: {output_csv}")
         return output_csv
 

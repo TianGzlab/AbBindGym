@@ -8,8 +8,8 @@ It performs sequence clustering and generates cross-validation splits similar to
 Dataset characteristics:
 - AbELA_Q_EC50.csv contains controlled-access antibody data
 - Targets: multiple antigen groups
-- Affinity measurements: EC50 (legacy header `EC50(ng/ML)`, values interpreted as ug/mL)
-  and concentration-derived surrogate Kd (nM)
+- Affinity measurements: EC50 recorded in ng/mL. The original training surrogate uses
+  the µg/mL factor. The +3 adjustment belongs only to post hoc reporting.
 - Includes H/L chains and CDR sequences
 
 Usage:
@@ -226,8 +226,8 @@ def add_pkd_column(df: pd.DataFrame) -> pd.DataFrame:
             print(f"[WARN] No '{kd_col}' or EC50 column found, pKd will not be calculated")
             return df
 
-        # Historical source tables store EC50 values under a legacy `EC50(ng/ML)`
-        # header, but the recorded assay values are interpreted as ug/mL.
+        # Preserve the documented training scale. EC50 was recorded in ng/mL.
+        # The post hoc +3 adjustment must not be applied during training.
         df[ec50_col] = pd.to_numeric(df[ec50_col], errors="coerce")
         df[kd_col] = df[ec50_col] * (1e6 / TYPICAL_IGG_MW_DA)
         print(f"OK: Restored '{kd_col}' from '{ec50_col}' using the 150 kDa IgG assumption")

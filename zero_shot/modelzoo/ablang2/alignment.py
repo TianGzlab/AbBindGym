@@ -1,7 +1,12 @@
 from dataclasses import dataclass
 import numpy as np
 import torch
-from extra_utils import paired_msa_numbering, unpaired_msa_numbering, create_alignment
+
+if __package__:
+    from .extra_utils import paired_msa_numbering, unpaired_msa_numbering, create_alignment
+else:
+    from extra_utils import paired_msa_numbering, unpaired_msa_numbering, create_alignment
+
 
 @dataclass
 class aligned_results:
@@ -13,20 +18,20 @@ class AbAlignment:
     def __init__(self, device='cpu', ncpu=1):
         self.device = device
         self.ncpu = ncpu
-        
+
     def number_sequences(self, seqs, chain='H', fragmented=False):
         if chain == 'HL':
             numbered_seqs, seqs, number_alignment = paired_msa_numbering(seqs, fragmented=fragmented, n_jobs=self.ncpu)
         else:
             numbered_seqs, seqs, number_alignment = unpaired_msa_numbering(seqs, chain=chain, fragmented=fragmented, n_jobs=self.ncpu)
         return numbered_seqs, seqs, number_alignment
-    
+
     def align_encodings(self, encodings, numbered_seqs, seqs, number_alignment):
         aligned_encodings = []
         for res_embed, numbered_seq, seq in zip(encodings, numbered_seqs, seqs):
             aligned_encodings.append(create_alignment(res_embed, numbered_seq, seq, number_alignment))
         return np.concatenate([aligned_encodings], axis=0)
-        
+
     def reformat_subsets(self, subset_list, mode='seqcoding', align=False, numbered_seqs=None, seqs=None, number_alignment=None):
         if mode in ['seqcoding', 'pseudo_log_likelihood', 'confidence']:
             return np.concatenate(subset_list)
@@ -42,9 +47,9 @@ class AbAlignment:
                 start_idx = num * len(subset)
                 end_idx = (num + 1) * len(subset)
                 aligned_subset = self.align_encodings(
-                    subset, 
-                    numbered_seqs[start_idx:end_idx], 
-                    seqs[start_idx:end_idx], 
+                    subset,
+                    numbered_seqs[start_idx:end_idx],
+                    seqs[start_idx:end_idx],
                     number_alignment
                 )
                 aligned_subsets.append(aligned_subset)

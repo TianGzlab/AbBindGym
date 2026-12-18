@@ -146,6 +146,12 @@ import argparse
 import warnings
 from pathlib import Path as _Path
 
+
+if __package__:
+    from .benchmark_inputs import prepare_inputs, label_to_kd, kd_fold_metrics, _dataset_fingerprint
+else:
+    from benchmark_inputs import prepare_inputs, label_to_kd, kd_fold_metrics, _dataset_fingerprint
+
 warnings.simplefilter("ignore", category=FutureWarning)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -193,9 +199,9 @@ def _warmup_lazy_modules(net: nn.Module, device: torch.device, sample_seq: str =
 
 # Define parse_gpus before CLI parsing to avoid NameError
 def parse_gpus(gpus_str: str):
-    """Parse a GPU list string like '0,1,2,3' into a list of ints. Default to 8 GPUs."""
+    """An empty GPU list explicitly selects CPU execution."""
     if not gpus_str:
-        return [0, 1, 2, 3, 4, 5, 6, 7]
+        return []
     return [int(p.strip()) for p in str(gpus_str).split(',') if p.strip().isdigit()]
 
 
@@ -260,7 +266,7 @@ USING_DMS_AFFINITY = False
 # Override device and save directory + DDP initialization
 ddp_enabled = bool(getattr(args, 'ddp', False))
 is_rank0 = True
-gpu_ids = parse_gpus(args.gpus)
+gpu_ids = parse_gpus(args.gpus) if torch.cuda.is_available() else []
 WORLD_SIZE = max(1, int(os.environ.get("WORLD_SIZE", "1")))
 if ddp_enabled:
     local_rank = int(os.environ.get("LOCAL_RANK", "0"))
@@ -339,13 +345,6 @@ if device.type == 'cuda':
 def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(s))
 
-def _dataset_fingerprint(df: pd.DataFrame) -> str:
-    """Hash the row order and core fields used by external split indices."""
-    columns = [col for col in ("HC", "LC", "Antigen", "Antibody", "affinity") if col in df.columns]
-    stable = df.loc[:, columns].fillna("<NA>").astype(str).reset_index(drop=True)
-    payload = stable.to_csv(index=True).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
 def _as_float(val):
     """Convert tensor or numeric value to float, handling edge cases."""
     if isinstance(val, torch.Tensor):
@@ -422,7 +421,7 @@ class TokenCache:
                 path = self._path_for(key)
                 if path and path.exists():
                     try:
-                        cached = torch.load(path, map_location="cpu")
+                        cached = torch.load(path, map_location="cpu", weights_only=True)
                     except Exception as _e:
                         logger.warning(f"Failed to load token cache entry {path}: {_e}")
                         cached = None
@@ -995,7 +994,7 @@ def instantiate_model(net_name):
         net.sep_token = '|'
         net.use_clean_mask = bool(getattr(args, 'use_clean_mask', 0))
         net.use_ss = bool(getattr(args, 'use_ss', 0))
-        net.pooling = 'mean'
+        net.pooling = getattr(args, 'pooling', 'mean')
 
         if FREEZE_BACKBONE and hasattr(net, 'prot_model'):
             frozen_params = 0
@@ -1042,6 +1041,27 @@ def instantiate_model(net_name):
 
 import pandas as pd
 
+def _tokenizer_fingerprint(tokenizer):
+    """Do not share persisted token IDs between unrelated tokenizer assets."""
+    if tokenizer is None:
+        return None
+    try:
+        backend = getattr(tokenizer, "backend_tokenizer", None)
+        vocabulary = backend.to_str() if backend is not None else sorted(tokenizer.get_vocab().items())
+        descriptor = [
+            type(tokenizer).__module__, type(tokenizer).__qualname__,
+            getattr(tokenizer, "name_or_path", None), vocabulary,
+            getattr(tokenizer, "special_tokens_map", None),
+            getattr(tokenizer, "init_kwargs", None),
+            getattr(tokenizer, "truncation_side", None),
+            getattr(tokenizer, "padding_side", None),
+        ]
+        return hashlib.sha256(json.dumps(descriptor, sort_keys=True, default=str).encode()).hexdigest()
+    except (AttributeError, TypeError, ValueError, NotImplementedError):
+        # The per-dataset in-memory cache can still be used safely.
+        return None
+
+
 class MyDataset(Dataset):
     _pad_to_max_warned = False  # Class variable for warning control
 
@@ -1056,6 +1076,8 @@ class MyDataset(Dataset):
         self.sep_token = str(sep_token) if sep_token else '[SEP]'
         self._tok_cache = {}
         self.token_cache = token_cache
+        self.tokenizer_id = (_tokenizer_fingerprint(prot_tokenizer)
+                             if token_cache and token_cache.enabled else None)
 
         # Auto-detect fallback for SaProt-like tokenizers
         if self.use_hf_api and self.prot_tokenizer is not None and self.token_style == 'auto':
@@ -1250,8 +1272,8 @@ class MyDataset(Dataset):
             cache_hash = None
             cached = self._tok_cache.get(key)
             disk_cached = None
-            if cached is None and self.token_cache and self.token_cache.enabled:
-                cache_hash = hashlib.sha1(f"{seq_text}|{max_length}|{self.token_style}|{self.use_hf_api}".encode("utf-8")).hexdigest()
+            if cached is None and self.tokenizer_id:
+                cache_hash = hashlib.sha256(f"{self.tokenizer_id}|{seq_text}|{max_length}|{self.token_style}".encode()).hexdigest()
                 disk_cached = self.token_cache.load(cache_hash)
                 if disk_cached is not None:
                     self._tok_cache[key] = disk_cached
@@ -1291,39 +1313,72 @@ class MyDataset(Dataset):
             return result
         else:
             return {
-                'input_ids': sequence,
+                'input_ids': sequence[:max_length],
                 'attention_mask': torch.tensor([]),
             }
             
+def _bare_model(model):
+    while isinstance(model, (nn.DataParallel, DDP)) or hasattr(model, "_orig_mod"):
+        model = model.module if isinstance(model, (nn.DataParallel, DDP)) else model._orig_mod
+    return model
+
+
+def _fold_identity(dataset_hash, net_name, fold, parts, scaler):
+    """Distinguish equal-size splits and datasets sharing a checkpoint directory."""
+    return {
+        "dataset": dataset_hash,
+        "model": str(net_name),
+        "fold": int(fold),
+        "parts": [hashlib.sha256(np.asarray(idx, dtype="<i8").tobytes()).hexdigest() for idx in parts],
+        "target": TARGET,
+        "dms": bool(USING_DMS_AFFINITY),
+        "kd_metrics": bool(KD_METRICS_ENABLED),
+        "scale": float(scaler.scale_[0]),
+        "mean": float(scaler.mean_[0]),
+        "lengths": [MAX_LENGTH_AB // 2, MAX_LENGTH_AB // 2, MAX_LENGTH_AG],
+        "pooling": args.pooling,
+        "token_style": args.token_style,
+        "clean_mask": bool(args.use_clean_mask),
+        "seed": RANDOM_STATE,
+    }
+
+
 def save_checkpoint(model, optimizer, epoch, best_test_loss, path_savemodel):
-    """Save model checkpoint."""
-    print("=> Saving checkpoint")
+    """Save the selected fold without device-wrapper prefixes."""
+    base = _bare_model(model)
     state = {
-        'state_dict': model.state_dict(),
-        'optimizer': optimizer.state_dict(),
-        'epoch': epoch,
-        'best_test_loss': best_test_loss
+        "state_dict": base.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "epoch": epoch,
+        "best_test_loss": float(best_test_loss),
+        "context": getattr(base, "fold_identity", None),
     }
     torch.save(state, path_savemodel)
 
+
 def load_checkpoint(model, optimizer, path_savemodel, device=device):
-    """Load model checkpoint."""
-    print("=> Loading checkpoint")
-    checkpoint = torch.load(path_savemodel, map_location=device, weights_only=False)
-    model.load_state_dict(checkpoint['state_dict'])
-    optimizer.load_state_dict(checkpoint['optimizer'])
-    epoch = checkpoint.get('epoch', 0)
-    best_test_loss = checkpoint.get('best_test_loss', float("inf"))
-    return (epoch, best_test_loss)
+    """Stop before scoring if the model, training fold or scale does not match."""
+    checkpoint = torch.load(path_savemodel, map_location=device, weights_only=True)
+    base = _bare_model(model)
+    if checkpoint.get("context") != getattr(base, "fold_identity", None):
+        raise ValueError(f"Missing or mismatched fold context in {path_savemodel}. Use a fresh results directory.")
+    epoch = checkpoint["epoch"]
+    loss = float(checkpoint["best_test_loss"])
+    if type(epoch) is not int or epoch < 0 or not math.isfinite(loss):
+        raise ValueError("Invalid best epoch or validation loss")
+    base.load_state_dict(checkpoint["state_dict"], strict=True)
+    if optimizer is not None:
+        optimizer.load_state_dict(checkpoint["optimizer"])
+    return epoch, loss
+
 
 def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinity_loss_fn,
-          epochs=100, patience=20, lr=1e-3, num_gpu=1, load_best_test_loss=True,
+          epochs=200, patience=30, lr=1e-4, num_gpu=1, load_best_test_loss=True,
           grad_accum: int = 1, clip_grad: float = 0.0, weight_decay: float = 0.0,
-          eval_interval: int = 1, scheduler: str = "plateau", lrs_factor: float = 0.5,
+          eval_interval: int = 1, scheduler: str = "none", lrs_factor: float = 0.5,
           lrs_patience: int = 5, min_lr: float = 1e-7, log_context: Optional[dict] = None):
     """Train model with early stopping and learning rate scheduling."""
     log_ctx = dict(log_context or {})
-    model.train()
     start_epoch = 0
     best_test_loss = float("inf")
     best_epoch = 0
@@ -1331,7 +1386,7 @@ def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinit
 
     if scheduler == "plateau":
         lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-            optimizer, mode='min', factor=lrs_factor, patience=lrs_patience, min_lr=min_lr, verbose=False)
+            optimizer, mode='min', factor=lrs_factor, patience=lrs_patience, min_lr=min_lr)
     else:
         lr_scheduler = None
 
@@ -1340,6 +1395,7 @@ def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinit
 
     if os.path.isfile(path_savemodel):
         start_epoch, best_test_loss = load_checkpoint(model, optimizer, path_savemodel)
+        start_epoch += 1
         best_epoch = start_epoch
         if not load_best_test_loss:
             best_test_loss = float("inf")
@@ -1377,9 +1433,15 @@ def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinit
         patience_counter = 0
 
         for epoch in range(start_epoch, epochs):
+            # Validation switches the entire network to eval mode.
+            model.train()
+            backbone = getattr(base_model, "prot_model", None)
+            if isinstance(backbone, nn.Module) and not any(p.requires_grad for p in backbone.parameters()):
+                backbone.eval()
             total_loss_train = 0.0
             total_count_train = 0
             step = 0
+            accumulated = 0
             optimizer.zero_grad(set_to_none=True)
 
             if ddp_enabled and 'sampler' in locals():
@@ -1447,13 +1509,20 @@ def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinit
                 pred_sumsq += (_p * _p).sum().item()
                 pred_count += _p.numel()
 
-                if SCALER is not None:
-                    SCALER.scale(loss / max(1, grad_accum)).backward()
-                else:
-                    (loss / max(1, grad_accum)).backward()
-
+                if not torch.isfinite(loss):
+                    raise FloatingPointError(f"Nonfinite training loss at epoch {epoch + 1}")
+                # Accumulate sums, then divide by the actual sample count, including
+                # a short last batch or an incomplete accumulation window.
+                accumulated += bs
+                weighted = loss * bs if grad_accum > 1 else loss
+                (SCALER.scale(weighted) if SCALER is not None else weighted).backward()
                 step += 1
-                if (step % max(1, grad_accum) == 0):
+                if step % max(1, grad_accum) == 0 or step == len(dataloader):
+                    if grad_accum > 1:
+                        for param in model.parameters():
+                            if param.grad is not None:
+                                param.grad.div_(accumulated)
+                    accumulated = 0
                     if clip_grad and clip_grad > 0:
                         if SCALER is not None:
                             SCALER.unscale_(optimizer)
@@ -1494,6 +1563,8 @@ def train(train_data, test_data, model, path_savemodel, affinity_loss_fn=affinit
                 test_loss = test(test_data, model, affinity_loss_fn, num_gpu)[0]
                 test_losses = torch.cat((test_losses, test_loss.reshape(1, 1)), dim=0)
                 val_loss = _as_float(test_loss)
+                if not math.isfinite(val_loss):
+                    raise FloatingPointError("Nonfinite validation loss")
                 epoch_payload["valid_loss"] = val_loss
 
                 if lr_scheduler is not None:
@@ -1724,30 +1795,17 @@ def model_test(test_data, net, folder_name, model_name, batch_size=BATCH_SIZE//4
     """Load checkpoint and evaluate on test data, computing comprehensive metrics."""
     path_savemodel = f"{folder_name}/{model_name}"
     model = net.to(device)
-    base_model = getattr(model, 'module', model)
-    cleaned = None
-    try:
-        state_dict = torch.load(path_savemodel, map_location=device, weights_only=False)['state_dict']
-        cleaned = {k.replace('module.', ''): v for k, v in state_dict.items()}
-        base_model.load_state_dict(cleaned, strict=True)
-    except Exception as _e:
-        logger.warning(f"Strict load failed for {path_savemodel}: {_e}")
-        if cleaned is not None:
-            try:
-                base_model.load_state_dict(cleaned, strict=False)
-            except Exception:
-                pass
+    load_checkpoint(model, None, path_savemodel, device)
     model.eval()
 
     target_name = str(getattr(args, 'target', 'pkd')).lower()
     y_true_lab = test_data['affinity'].to_numpy().astype(float)
     y_pred_lab = predict(model, test_data, batch_size=batch_size, num_gpu=num_gpu).to_numpy().astype(float)
     if scaler is not None:
-        try:
-            y_true_lab = scaler.inverse_transform(y_true_lab.reshape(-1,1)).ravel()
-            y_pred_lab = scaler.inverse_transform(y_pred_lab.reshape(-1,1)).ravel()
-        except Exception:
-            pass
+        y_true_lab = scaler.inverse_transform(y_true_lab.reshape(-1, 1)).ravel()
+        y_pred_lab = scaler.inverse_transform(y_pred_lab.reshape(-1, 1)).ravel()
+    if not (np.isfinite(y_true_lab).all() and np.isfinite(y_pred_lab).all()):
+        raise FloatingPointError("Nonfinite test predictions or labels")
 
     mse = mean_squared_error(y_true_lab, y_pred_lab)
     rmse = float(np.sqrt(mse))
@@ -1783,16 +1841,7 @@ def model_test(test_data, net, folder_name, model_name, batch_size=BATCH_SIZE//4
     }
 
     if KD_METRICS_ENABLED:
-        kd_true = label_to_kd(np.asarray(y_true_lab), target_name)
-        kd_pred = label_to_kd(np.asarray(y_pred_lab), target_name)
-        eps = 1e-12
-        ratio = np.maximum(kd_true, kd_pred) / np.maximum(np.minimum(kd_true, kd_pred), eps)
-        gmfe = float(np.exp(np.mean(np.abs(np.log(np.maximum(kd_pred, eps) / np.maximum(kd_true, eps))))))
-        p2 = float(np.mean(ratio <= 2.0))
-        p3 = float(np.mean(ratio <= 3.0))
-        metrics['GMFE'] = gmfe
-        metrics['P2_within'] = p2
-        metrics['P3_within'] = p3
+        metrics.update(kd_fold_metrics(y_true_lab, y_pred_lab))
 
     print("Test metrics:")
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
@@ -1808,132 +1857,13 @@ if args.data_path is None:
 else:
     data_path_effective = args.data_path
     logger.info(f"Loading dataset from: {data_path_effective}")
-    dataset = pd.read_csv(data_path_effective)
-    TARGET = str(getattr(args, 'target', 'pkd')).lower()
-    KD_METRICS_ENABLED = False
-    _affinity_source_kind = 'unknown'
-
-    rename_map = {}
-    cols = set(dataset.columns)
-    # Antigen sequence column naming
-    if 'Antigen' not in cols:
-        if 'antigen_sequence' in cols:
-            rename_map['antigen_sequence'] = 'Antigen'
-        elif 'Ag_seq' in cols:
-            rename_map['Ag_seq'] = 'Antigen'
-    if 'HC' not in cols and 'Ab_heavy_chain_seq' in cols:
-        rename_map['Ab_heavy_chain_seq'] = 'HC'
-    if 'LC' not in cols and 'Ab_light_chain_seq' in cols:
-        rename_map['Ab_light_chain_seq'] = 'LC'
-    if rename_map:
-        dataset = dataset.rename(columns=rename_map)
-
-    _dms_numeric = None
-    if 'DMS_score' in dataset.columns:
-        _dms_numeric = pd.to_numeric(dataset['DMS_score'], errors='coerce')
-        dataset['DMS_score'] = _dms_numeric
-        _has_valid_dms = _dms_numeric.notna().sum() > 0
-    else:
-        _has_valid_dms = False
-
-    _path_hint = "bindinggym" in str(data_path_effective).lower()
-    _id_hint = False
-    if 'dataset_id' in dataset.columns:
-        _id_hint = dataset['dataset_id'].astype(str).str.contains('bindinggym', case=False, na=False).any()
-    if 'Ab_name' in dataset.columns and not _id_hint:
-        _id_hint = dataset['Ab_name'].astype(str).str.contains('bindinggym', case=False, na=False).any()
-
-    _path_lower = str(data_path_effective).lower()
-    _ab_name_series = dataset.get('Ab_name', pd.Series(dtype=str)).astype(str)
-    _entry_id_series = dataset.get('entry_id', pd.Series(dtype=str)).astype(str)
-    _is_abbind = bool(
-        ('ab-bind' in _path_lower) or
-        ('abbind' in _path_lower) or
-        _ab_name_series.str.contains('ABBind|AB-Bind', case=False, na=False).any() or
-        _entry_id_series.str.contains('ABBind-', case=False, na=False).any()
-    )
-
-    USING_DMS_AFFINITY = bool(_has_valid_dms and (_path_hint or _id_hint))
-    if USING_DMS_AFFINITY:
-        logger.info("Detected BindingGYM / DMS_score dataset; using DMS_score directly as affinity target.")
-
-    if _is_abbind and TARGET != 'ddg':
-        logger.warning("AB-Bind-like dataset detected with ddG labels present. Use --target ddg to evaluate the native AB-Bind task.")
-
-    if (not USING_DMS_AFFINITY) and TARGET == 'pkd' and 'KD(M)' not in dataset.columns:
-        candidate_columns = {
-            'IC50 [ug/mL]': ('surrogate_ic50', lambda x: x * (1000 / 150000) * 1e-9),  # MW=150kDa
-            'Affinity_Kd [nM]': ('molar_direct', lambda x: x * 1e-9),
-            'Affinity_Kd[nM]': ('molar_direct', lambda x: x * 1e-9),
-            'Affinity_Kd_nM': ('molar_direct', lambda x: x * 1e-9),  # AlphaSeq format (underscore)
-            'Kd_nM': ('molar_direct', lambda x: x * 1e-9),
-            'Kd (nM)': ('molar_direct', lambda x: x * 1e-9),
-        }
-
-        valid_counts = {}
-        for col_name, (col_type, _) in candidate_columns.items():
-            if col_name in dataset.columns:
-                valid_count = pd.to_numeric(dataset[col_name], errors='coerce').notna().sum()
-                valid_counts[col_name] = valid_count
-
-        if valid_counts:
-            best_col = max(valid_counts, key=valid_counts.get)
-            best_count = valid_counts[best_col]
-
-            if best_count > 0:
-                col_type, conversion_func = candidate_columns[best_col]
-                dataset['KD(M)'] = pd.to_numeric(dataset[best_col], errors='coerce').apply(conversion_func)
-                _affinity_source_kind = col_type
-                logger.info(f"Converted {best_col} to KD(M) ({best_count} valid values)")
-            else:
-                logger.warning("No valid affinity data found in any candidate column")
-        else:
-            logger.warning("No candidate affinity columns found in dataset")
-
-    dataset['KD(M)'] = pd.to_numeric(dataset.get('KD(M)'), errors='coerce')
-    if TARGET == 'pkd' and _affinity_source_kind == 'unknown' and 'KD(M)' in dataset.columns:
-        _affinity_source_kind = 'molar_direct'
-
-    dataset = dataset.drop(columns=["Affinity"], errors="ignore")
-    dataset = dataset.reset_index(drop=True)
-
-    def kd_to_label(kd: float, target: str):
-        if target != 'pkd':
-            raise ValueError(f"Unsupported KD conversion target '{target}'.")
-        return -np.log10(kd)
-
-    def label_to_kd(label: np.ndarray, target: str):
-        if target != 'pkd':
-            raise ValueError(f"Unsupported KD conversion target '{target}'.")
-        return 10 ** (-label)
-
-    if USING_DMS_AFFINITY:
-        dataset['affinity'] = dataset['DMS_score']
-        KD_METRICS_ENABLED = False
-    elif TARGET == 'ddg':
-        ddg_col = None
-        for cand in ['ddG', 'ddG(kcal/mol)', 'ddg', 'DDG', 'DeltaDeltaG']:
-            if cand in dataset.columns:
-                ddg_col = cand
-                break
-        if ddg_col is None:
-            raise ValueError("--target ddg was requested, but no ddG column was found in the dataset.")
-        dataset['affinity'] = pd.to_numeric(dataset[ddg_col], errors='coerce')
-        KD_METRICS_ENABLED = False
-    else:
-        dataset['affinity'] = dataset['KD(M)'].apply(lambda x: kd_to_label(x, TARGET))
-        KD_METRICS_ENABLED = (_affinity_source_kind == 'molar_direct')
-
-    dataset = dataset.dropna(subset=["Antigen", "affinity"], how="any")
-
-    dataset['Antibody'] = dataset['HC'].fillna('') + '|' + dataset['LC'].fillna('')
-
-    _is_skempi = bool(('skempi' in _path_lower) or _ab_name_series.str.contains('SKEMPI', case=False, na=False).any())
-    _is_abcov = bool(('abcov' in _path_lower) or _ab_name_series.str.contains('AbCoV', case=False, na=False).any())
-    _is_skempi = _is_skempi or _is_abcov
-    if not _is_skempi:
-        dataset = dataset.drop_duplicates(subset=['HC', 'LC', 'Antigen'], keep='first')
-    dataset = dataset.reset_index(drop=True)
+    TARGET = args.target.lower()
+    inputs = prepare_inputs(data_path_effective, TARGET, args.splits_file, args.folds)
+    dataset = inputs.dataset
+    USING_DMS_AFFINITY = inputs.use_dms
+    KD_METRICS_ENABLED = inputs.kd_metrics
+    _is_skempi = inputs.use_group_default
+    _is_abcov = inputs.is_abcov
 
     def _group_ids(df):
         if 'bound_AbAg_PDB_ID' in df.columns:
@@ -2031,7 +1961,8 @@ class Net01(nn.Module):
         self.use_hf_api = use_hf_api
         self.embed_dim = self._infer_embed_dim()
 
-        if self.use_hf_api:
+        if isinstance(self.prot_model, nn.Module):
+            self.prot_model.eval()
             for param in self.prot_model.parameters():
                 param.requires_grad = False
 
@@ -2101,9 +2032,10 @@ class Net01(nn.Module):
             return (x * m).sum(dim=2) / m.sum(dim=2).clamp_min(1.0)
 
         if not self.use_hf_api:
-            x_hc = self.seq_forward(sequence_input_ids_hc, sequence_attention_mask_hc)
-            x_lc = self.seq_forward(sequence_input_ids_lc, sequence_attention_mask_lc)
-            x_ag = self.seq_forward(sequence_input_ids_ag, sequence_attention_mask_ag)
+            cap = self.max_length_ab // 2
+            x_hc = self.seq_forward(sequence_input_ids_hc, sequence_attention_mask_hc)[:, :, :cap]
+            x_lc = self.seq_forward(sequence_input_ids_lc, sequence_attention_mask_lc)[:, :, :cap]
+            x_ag = self.seq_forward(sequence_input_ids_ag, sequence_attention_mask_ag)[:, :, :self.max_length_ag]
             m_hc = (x_hc.abs().sum(dim=1, keepdim=True) > 0).to(dtype=x_hc.dtype)
             m_lc = (x_lc.abs().sum(dim=1, keepdim=True) > 0).to(dtype=x_lc.dtype)
             m_ag = (x_ag.abs().sum(dim=1, keepdim=True) > 0).to(dtype=x_ag.dtype)
@@ -2208,10 +2140,7 @@ class Net01(nn.Module):
             elif hasattr(sequence_output, 'hidden_states') and sequence_output.hidden_states is not None:
                 emb = sequence_output.hidden_states[-1].detach()
             else:
-                if hasattr(sequence_output, 'logits') and sequence_output.logits is not None:
-                    emb = sequence_output.logits.detach()
-                else:
-                    raise RuntimeError("Model output lacks last_hidden_state/hidden_states/logits; cannot extract embeddings")
+                raise RuntimeError("Final hidden states are required for supervised pooling")
 
             emb = emb.to(sequence_input_ids.device, non_blocking=True)
             if emb.dim() != 3:
@@ -2352,7 +2281,7 @@ net_names = [
     'ankh3-xl',
  ]
 
-def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, patience=30, lr=1e-3, device_ids=None, rm_model=False, resume_reset_best=False, fold_splits=None):
+def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, patience=30, lr=1e-4, device_ids=None, rm_model=False, resume_reset_best=False, fold_splits=None):
     """Perform n-fold cross-validation and return test metrics for each fold."""
     kfold = None if fold_splits is not None else KFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
     test_result = []
@@ -2375,6 +2304,7 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
             valid_idx = valid_part.index.to_numpy()
             fold_iter.append((f, train_idx, valid_idx, np.array(test_idx)))
 
+    dataset_hash = _dataset_fingerprint(dataset)
     for fold, train_idx, valid_idx, test_idx in fold_iter:
         print(f'Fold {fold}')
 
@@ -2397,6 +2327,10 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
         test_scaled_for_loss = _scale_df(test_data)
 
         net = instantiate_model(net_name)
+        _bare_model(net).fold_identity = _fold_identity(
+            dataset_hash, net_name, fold, (train_idx, valid_idx, test_idx), fold_scaler,
+        )
+        _bare_model(net).fold_identity["tokenizer"] = _tokenizer_fingerprint(getattr(net, "prot_tokenizer", None))
         primary = device
         if ddp_enabled:
             net.to(primary)
@@ -2563,6 +2497,8 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
                 },
             )
 
+        if ddp_enabled:
+            torch.distributed.barrier()
         metrics_and_arrays = model_test(
             test_data=test_scaled_for_loss,
             net=net,
@@ -2591,7 +2527,7 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
                     kd_true = pd.Series(index=test_data.index, dtype=float)
                 out_df = pd.DataFrame({
                     'Fold': fold + 1,
-                    'idx': test_data.index,
+                    'idx': test_idx,
                     'Antibody': test_data.get('Antibody', pd.Series(index=test_data.index, dtype=object)),
                     'Antigen': test_data.get('Antigen', pd.Series(index=test_data.index, dtype=object)),
                     'KD(M)_true': kd_true,
@@ -2603,7 +2539,7 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
                 out_df.to_csv(out_csv, index=False)
                 print(f"Saved predictions: {out_csv}")
         except Exception as _e:
-            print(f"[WARN] Failed to save predictions for fold {fold}: {_e}")
+            raise RuntimeError(f"Failed to save predictions for fold {fold}") from _e
 
         try:
             import matplotlib.pyplot as _plt
@@ -2619,7 +2555,8 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
             if USING_DMS_AFFINITY:
                 xylab = 'DMS score'
             else:
-                xylab = unit_map.get(TARGET, 'label')
+                xylab = ("Transformed assay readout" if TARGET == "pkd" and not KD_METRICS_ENABLED
+                         else unit_map.get(TARGET, "label"))
             ax.set_xlabel(f'True {xylab}')
             ax.set_ylabel(f'Pred {xylab}')
             ax.set_title(f'{model_name}|{net_name} Fold {fold} (R2={metrics["R2"]:.2f}, RMSE={metrics["RMSE"]:.2f})')
@@ -2660,12 +2597,16 @@ def cross_validate_fold(dataset, model_name, net_name, n_splits=5, epochs=200, p
 
     if test_result:
         keys = list(test_result[0].keys())
-        avg = {k: float(np.nanmean([d.get(k, np.nan) for d in test_result])) for k in keys}
+        avg = {}
+        for key in keys:
+            values = np.asarray([d.get(key, np.nan) for d in test_result], dtype=float)
+            finite = values[np.isfinite(values)]
+            avg[key] = float(finite.mean()) if finite.size else None
         print(f"{n_splits}-Fold metrics average:\n" + json.dumps(avg, ensure_ascii=False, indent=2))
 
     return test_result
 
-def calculate_cross_validate(dataset, model_names, net_names, n_splits=5, epochs=200, patience=30, lr=1e-3, device_ids=None, rm_model=False, resume_reset_best=False, fold_splits=None):
+def calculate_cross_validate(dataset, model_names, net_names, n_splits=5, epochs=200, patience=30, lr=1e-4, device_ids=None, rm_model=False, resume_reset_best=False, fold_splits=None):
     """Run cross-validation for multiple model/net pairs and collect results."""
     results = []
     for model_name, net_name in zip(model_names, net_names):
@@ -2676,17 +2617,17 @@ def calculate_cross_validate(dataset, model_names, net_names, n_splits=5, epochs
                 device_ids=device_ids, rm_model=rm_model, resume_reset_best=resume_reset_best, fold_splits=fold_splits
             )
         except NotImplementedError as e:
-            logger.warning(f"Skip {net_name}: {e}")
-            this_result = []
+            logger.warning(f"Unsupported {net_name}: {e}")
+            raise
         except Exception as e:
             logger.exception(f"Failed {net_name}: {e}")
-            this_result = []
+            raise
         results.append({'model_name': model_name, 'net_name': net_name, 'results': this_result})
     return results
 
 if __name__ == "__main__":
     dataset_cross = dataset.reset_index(drop=True)
-    dataset_fingerprint = _dataset_fingerprint(dataset_cross)
+    dataset_fingerprint = inputs.fingerprint
 
     folds = int(getattr(args, 'folds', 5))
     epochs = int(getattr(args, 'epochs', 200))
@@ -2699,36 +2640,7 @@ if __name__ == "__main__":
 
     _results_root = _Path(getattr(args, 'results_root', str(_DEFAULT_RESULTS_ROOT)))
     (_results_root / 'splits').mkdir(parents=True, exist_ok=True)
-    splits_to_use = None
-    if getattr(args, 'splits_file', None):
-        try:
-            with _Path(args.splits_file).open('r', encoding='utf-8') as f:
-                loaded = json.load(f)
-            splits_size = loaded.get('meta', {}).get('size')
-            actual_size = len(dataset_cross)
-            if splits_size is None:
-                raise ValueError(f"splits_file missing meta.size: {args.splits_file}")
-            if int(splits_size) != int(actual_size):
-                raise ValueError(
-                    f"splits meta.size={splits_size} but loaded dataset has {actual_size} rows. "
-                    f"Use the exact same CSV (and row order) that was used to generate {args.splits_file}."
-                )
-            splits_fingerprint = loaded.get('meta', {}).get('fingerprint')
-            if splits_fingerprint is None:
-                logger.warning(
-                    "splits_file has no meta.fingerprint; only row count can be checked. "
-                    "Regenerate splits with --save-splits to guard against row-order drift."
-                )
-            elif str(splits_fingerprint) != dataset_fingerprint:
-                raise ValueError(
-                    f"splits meta.fingerprint does not match the current preprocessed dataset. "
-                    f"Use the exact same CSV (and row order) that was used to generate {args.splits_file}."
-                )
-            splits_to_use = loaded.get('folds')
-            if not splits_to_use:
-                raise ValueError(f"splits_file has no folds: {args.splits_file}")
-        except Exception as _e:
-            raise RuntimeError(f"Failed to load splits_file {args.splits_file}: {_e}") from _e
+    splits_to_use = inputs.folds
     if splits_to_use is None:
         tmp = []
         if folds >= 2:

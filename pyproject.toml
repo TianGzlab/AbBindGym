@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abbindgym"
-version = "0.1.0"
+version = "0.2.0"
 description = "Benchmarking and ProGen2 AbELA utilities for antibody-antigen protein language models."
 readme = "README.md"
 requires-python = ">=3.10,<3.13"

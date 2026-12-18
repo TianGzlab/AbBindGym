@@ -1,0 +1,23 @@
+metric	published	legacy
+available_top8_rank	Rank among available models	available_top8_rank
+display_name	Model	display_name
+model_type	Model type	model_type
+abela_q_mean_spearman	Mean Spearman correlation (AbELA-Q)	AbELA-Q_mean_spearman
+positive_rows	Quantifiable records (n)	positive_rows
+no_signal_rows	No-signal records (n)	no_signal_rows
+auroc	AUROC	auroc
+average_precision	Average precision	average_precision
+ap_baseline	Baseline average precision	ap_baseline
+positive_median_predicted_abela_q_score	Median score (quantifiable records)	Median score, quantifiable signal
+no_signal_median_predicted_abela_q_score	Median score (no-signal records)	Median score, no signal
+median_delta_positive_minus_no_signal	Median score difference (quantifiable minus no-signal)	median_delta_positive_minus_no_signal
+no_signal_fraction_above_positive_median	No-signal records above the quantifiable median (%)	no_signal_fraction_above_positive_median
+no_signal_fraction_above_positive_q75	No-signal records above the quantifiable 75th percentile (%)	no_signal_fraction_above_positive_q75
+top_50_positive_fraction	Quantifiable records in the top 50 (%)	top_50_positive_fraction
+top_50_enrichment	Top 50 enrichment (fold)	top_50_enrichment
+top_100_positive_fraction	Quantifiable records in the top 100 (%)	top_100_positive_fraction
+top_100_enrichment	Top 100 enrichment (fold)	top_100_enrichment
+top_5pct_positive_fraction	Quantifiable records in the top 5% (%)	top_5pct_positive_fraction
+top_5pct_enrichment	Top 5% enrichment (fold)	top_5pct_enrichment
+top_10pct_positive_fraction	Quantifiable records in the top 10% (%)	top_10pct_positive_fraction
+top_10pct_enrichment	Top 10% enrichment (fold)	top_10pct_enrichment

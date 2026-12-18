@@ -1,11 +1,11 @@
-import torch
-
 AA_vocab = "ACDEFGHIKLMNPQRSTVWY"
 unusual_AA = "OU"  # Pyrrolysine O and selenocysteine U
 indeterminate_AA = "BJXZ"  # B = Asparagine or Aspartic acid; J = leucine or isoleucine; X = Any/Unknown ; Z = Glutamine or glutamic acid
 
 
 def nanmean(v, *args, inplace=False, **kwargs):
+    import torch
+
     if not inplace:
         v = v.clone()
     is_nan = torch.isnan(v)
@@ -14,6 +14,8 @@ def nanmean(v, *args, inplace=False, **kwargs):
 
 
 def nansum(v, *args, inplace=False, **kwargs):
+    import torch
+
     if not inplace:
         v = v.clone()
     is_nan = torch.isnan(v)
